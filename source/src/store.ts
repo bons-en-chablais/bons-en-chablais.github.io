@@ -48,7 +48,7 @@ export const usePlaybook = create<State>()(
   persist(
     (set, get) => ({
       plays: samplePlays(),
-      settings: { clubName: 'Mon club de handball', subtitle: 'Playbook • Saison 2026-2027', roster: [], labelMode: 'poste', showNames: true },
+      settings: { clubName: 'HBC Bons-en-Chablais', subtitle: 'Playbook • Saison 2026-2027', roster: [], labelMode: 'poste', showNames: true },
       historyTick: 0,
 
       addPlay: (play) => set((s) => ({ plays: [play, ...s.plays] })),
@@ -160,7 +160,10 @@ export const usePlaybook = create<State>()(
       },
       merge: (persisted, current) => {
         const p = persisted as Partial<State>;
-        return { ...current, ...p, settings: { ...current.settings, ...(p?.settings ?? {}) } };
+        const settings = { ...current.settings, ...(p?.settings ?? {}) };
+        // ancien nom générique : on passe au nom du club
+        if (settings.clubName === 'Mon club de handball') settings.clubName = current.settings.clubName;
+        return { ...current, ...p, settings };
       },
     },
   ),
