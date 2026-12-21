@@ -4,7 +4,8 @@ Application en ligne : https://bons-en-chablais.github.io/
 
 - Racine du dépôt : version compilée servie par GitHub Pages.
 - `source/` : code source (Vite + React). Pour mettre à jour : `cd source`, `npm install`, `npm run build`, puis copier le contenu de `source/dist/` à la racine.
-- `ancien-site.html` + `videos/` : l’ncien playbook vidéo.
+- `club/playbook.json` : playbook officiel du club, déposé via le bouton « Publier pour le club ».
+- `ancien-site.html` + `videos/` : l’ancien playbook vidéo.
 
 ---
 
