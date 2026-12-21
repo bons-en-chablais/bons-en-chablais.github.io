@@ -46,7 +46,7 @@ export function NewPlayDialog({ defaultCategory, onClose }: { defaultCategory: C
                   setPhase(defaultPhase(c));
                   setFormation(c === 'attaque' ? 'attaque-60' : 'defense-60');
                 }}
-                className={`rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition ${category === c ? (c === 'attaque' ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-red-500 bg-red-50 text-red-600') : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                className={`rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition ${category === c ? (c === 'attaque' ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-red-500 bg-violet-50 text-violet-700') : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
               >
                 {c === 'attaque' ? 'Attaque' : 'Défense'}
               </button>

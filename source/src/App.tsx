@@ -8,11 +8,28 @@ import { Roster } from './components/Roster';
 import { MatchMode } from './components/MatchMode';
 import { PrintSheet } from './components/PrintSheet';
 import { loadClubPlaybook } from './lib/club';
+import { CahierHub } from './components/cahier/Hub';
+import { JoueurPage } from './components/cahier/Joueur';
+import { CollectifPage } from './components/cahier/Collectif';
+import { GlossairePage, PlanningPage } from './components/cahier/Planning';
+import { FichePage, FichesPage, IntentionPage } from './components/cahier/Fiches';
+import { SeancePage, SeanceRunner, SeancesPage } from './components/cahier/Seances';
 
-type Route = { name: 'gallery' } | { name: 'roster' } | { name: 'match' } | { name: 'print'; id: string } | { name: 'view'; id: string } | { name: 'edit'; id: string } | { name: 'shared'; data: string };
+type Route =
+  | { name: 'cahier'; part: string }
+  | { name: 'intention'; id: string }
+  | { name: 'fiches' }
+  | { name: 'fiche-pratique'; n: number }
+  | { name: 'seances' }
+  | { name: 'seance'; n: number; direct: boolean }
+  | { name: 'gallery' } | { name: 'roster' } | { name: 'match' } | { name: 'print'; id: string } | { name: 'view'; id: string } | { name: 'edit'; id: string } | { name: 'shared'; data: string };
 
 const parse = (): Route => {
-  const [, a, b] = location.hash.replace(/^#/, '').split('/');
+  const [, a, b, c] = location.hash.replace(/^#/, '').split('/');
+  if (a === 'cahier' && b === 'intention' && c) return { name: 'intention', id: c };
+  if (a === 'cahier') return { name: 'cahier', part: b ?? '' };
+  if (a === 'fiches') return b ? { name: 'fiche-pratique', n: +b } : { name: 'fiches' };
+  if (a === 'seances') return b ? { name: 'seance', n: +b, direct: c === 'direct' } : { name: 'seances' };
   if (a === 'voir' && b) return { name: 'view', id: b };
   if (a === 'editer' && b) return { name: 'edit', id: b };
   if (a === 'partage' && b) return { name: 'shared', data: b };
@@ -46,6 +63,13 @@ export function App() {
   return (
     <>
       {route.name === 'gallery' && <Gallery />}
+      {route.name === 'cahier' &&
+        (route.part === 'joueur' ? <JoueurPage /> : route.part === 'collectif' ? <CollectifPage /> : route.part === 'planning' ? <PlanningPage /> : route.part === 'glossaire' ? <GlossairePage /> : <CahierHub />)}
+      {route.name === 'intention' && <IntentionPage id={route.id} />}
+      {route.name === 'fiches' && <FichesPage />}
+      {route.name === 'fiche-pratique' && <FichePage key={route.n} n={route.n} />}
+      {route.name === 'seances' && <SeancesPage />}
+      {route.name === 'seance' && (route.direct ? <SeanceRunner key={route.n} n={route.n} /> : <SeancePage n={route.n} />)}
       {route.name === 'view' && <Viewer id={route.id} />}
       {route.name === 'edit' && <Editor key={route.id} id={route.id} />}
       {route.name === 'shared' && <SharedView data={route.data} />}

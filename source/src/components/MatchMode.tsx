@@ -57,7 +57,7 @@ export function MatchMode() {
             ([label, list]) =>
               list.length > 0 && (
                 <section key={label} className="mb-8">
-                  <h2 className={`mb-3 text-sm font-black uppercase tracking-widest ${label === 'Attaque' ? 'text-blue-300' : 'text-red-300'}`}>{label}</h2>
+                  <h2 className={`mb-3 text-sm font-black uppercase tracking-widest ${label === 'Attaque' ? 'text-blue-300' : 'text-violet-300'}`}>{label}</h2>
                   <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
                     {list.map((p) => (
                       <button

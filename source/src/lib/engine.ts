@@ -1,5 +1,8 @@
 import type { BallState, EasingName, Frame, PassTiming, Play, Step, Vec } from '../types';
 import { autoDefense, hasAuto } from './defense';
+import { autoFacing, mergeFacing } from './facing';
+import { autoIntents, shownIntents } from './intentions';
+import type { IntentionId } from '../content/types';
 
 export const BALL_OFFSET: Vec = { x: 0.5, y: -0.45 };
 
@@ -88,6 +91,7 @@ export const stepFrame = (play: Play, index: number): Frame => {
     ballScale: 1,
     stepIndex: index,
     t: 1,
+    facing: stepFacing(play, index, positions),
   };
 };
 
@@ -105,6 +109,43 @@ const LAGS: [number, number][] = [
 
 /** Calcule l'état de toute la scène à l'instant `time` (secondes). */
 export const computeFrame = (play: Play, time: number): Frame => {
+  const f = computeScene(play, time);
+  const before = time > 0 ? computeBase(play, Math.max(0, time - 0.12)).positions : null;
+  const cur = play.steps[f.stepIndex];
+  const prev = f.stepIndex > 0 && time > 0 ? play.steps[f.stepIndex - 1] : null;
+  const auto = autoFacing(play, f.positions, f.ball, frameHolder(play, f), before);
+  const e = EASINGS[cur.easing ?? 'fluide'](clamp01(f.t));
+  return { ...f, facing: mergeFacing(auto, prev, cur, prev ? e : 1) };
+};
+
+/** Porteur du ballon à cet instant (null pendant le vol d'une passe). */
+export const frameHolder = (play: Play, f: Frame): string | null => {
+  const cur = play.steps[f.stepIndex];
+  const prev = f.stepIndex > 0 ? play.steps[f.stepIndex - 1] : null;
+  if (!prev || f.t >= 1 || !isPass(prev.ball, cur.ball)) return cur.ball.holder;
+  if (f.ballScale > 1.001) return null;
+  return f.t <= PASS_WINDOWS[cur.passTiming ?? 'milieu'][0] ? prev.ball.holder : cur.ball.holder;
+};
+
+export const isShotTarget = (p: Vec | null | undefined) => !!p && p.y < 0.6 && p.x > 7.5 && p.x < 12.5;
+
+/** Orientation des joueurs sur une étape figée (édition). */
+export const stepFacing = (play: Play, index: number, positions: Record<string, Vec>) => {
+  const step = play.steps[index];
+  return mergeFacing(autoFacing(play, positions, resolveBall(step.ball, positions), step.ball.holder, null), null, step, 1);
+};
+
+/** Intentions défensives affichées à cet instant (posées à la main + lues par l'IA). */
+export const frameIntents = (play: Play, f: Frame): Record<string, IntentionId> => {
+  const cur = play.steps[f.stepIndex];
+  const prev = f.stepIndex > 0 ? play.steps[f.stepIndex - 1] : null;
+  const passing = !!prev && f.t < 1 && isPass(prev.ball, cur.ball) && f.ballScale > 1.001;
+  const shot = !!prev && !cur.ball.holder && isShotTarget(cur.ball.pos);
+  const holder = passing ? cur.ball.holder : shot ? prev!.ball.holder : frameHolder(play, f);
+  return shownIntents(autoIntents(play, f.positions, f.ball, holder, { passing, shot }), cur);
+};
+
+const computeScene = (play: Play, time: number): Frame => {
   const f = computeBase(play, time);
   if (!hasAuto(play)) return f;
   const acc: Record<string, Vec> = {};

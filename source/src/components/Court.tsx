@@ -17,6 +17,7 @@ export const Court = memo(function Court({ uid, light }: { uid: string; light?: 
       </defs>
       <rect x={VIEW.x} y={VIEW.y} width={VIEW.w} height={VIEW.h} fill="#1e3a5f" />
       <rect x={0} y={0} width={COURT_W} height={COURT_H} fill={`url(#floor-${uid})`} />
+      <path d={PATHS.nineArea} fill="#c0504d" opacity={0.78} />
       <path d={PATHS.sixMeters} fill="#2a5f9e" />
       <g fill="none" stroke="#fff" strokeWidth={0.08} strokeLinecap="round">
         <rect x={0} y={0} width={COURT_W} height={COURT_H} />
@@ -39,6 +40,7 @@ function LightCourt() {
     <g>
       <rect x={VIEW.x} y={VIEW.y} width={VIEW.w} height={VIEW.h} fill="#fff" />
       <rect x={0} y={0} width={COURT_W} height={COURT_H} fill="#f8fafc" />
+      <path d={PATHS.nineArea} fill="#fde2e1" />
       <path d={PATHS.sixMeters} fill="#e0ecff" />
       <g fill="none" stroke="#1e3a8a" strokeWidth={0.08} strokeLinecap="round">
         <rect x={0} y={0} width={COURT_W} height={COURT_H} />

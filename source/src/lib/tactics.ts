@@ -26,7 +26,7 @@ export const FORCES = [
 
 export const PHASE_COLORS: Record<Category, string> = {
   attaque: 'bg-blue-50 text-brand-600',
-  defense: 'bg-red-50 text-red-600',
+  defense: 'bg-violet-50 text-violet-700',
 };
 
 /** Postes de référence pour l'attribution automatique. */

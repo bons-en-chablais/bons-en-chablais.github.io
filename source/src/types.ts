@@ -1,3 +1,5 @@
+import type { IntentionId } from './content/types';
+
 /** Coordonnées en mètres sur un demi-terrain : x ∈ [0,20], y ∈ [0,20], but en y = 0. */
 export interface Vec {
   x: number;
@@ -61,6 +63,27 @@ export interface Step {
   screens?: string[];
   /** consigne affichée pendant l'animation */
   note: string;
+  /** orientation forcée du corps (degrés, 0 = vers la droite, 90 = vers le bas) — sinon automatique */
+  facing?: Record<string, number>;
+  /** intention défensive annoncée pour un joueur à cette étape */
+  intents?: Record<string, IntentionId>;
+}
+
+export type DrawingType = 'ligne' | 'fleche' | 'zone' | 'rect' | 'cercle' | 'texte';
+
+/** Tracé posé sur le terrain (ligne, flèche, zone, texte), visible sur une plage d'étapes */
+export interface Drawing {
+  id: string;
+  type: DrawingType;
+  /** ligne/flèche : [début, fin] ; zone : sommets ; rect : 2 coins ; cercle : [centre, point du bord] ; texte : [position] */
+  points: Vec[];
+  color: string;
+  dashed?: boolean;
+  text?: string;
+  /** première étape où le tracé apparaît */
+  from: number;
+  /** dernière étape (incluse) ; absent = jusqu'à la fin */
+  to?: number;
 }
 
 export interface Play {
@@ -82,6 +105,10 @@ export interface Play {
   inMatch?: boolean;
   /** jeton → joueur de l'effectif */
   assignments?: Record<string, string>;
+  /** tracés (zones, lignes, flèches, textes) */
+  drawings?: Drawing[];
+  /** fiche pratique du cahier d'où vient l'animation */
+  fiche?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -95,4 +122,6 @@ export interface Frame {
   stepIndex: number;
   /** avancement 0..1 dans la transition */
   t: number;
+  /** orientation des joueurs (radians, repère du terrain) */
+  facing?: Record<string, number>;
 }

@@ -3,11 +3,14 @@ import { COURT_H, COURT_W, PATHS, TOKEN_R, VIEW } from './court';
 import { computeFrame, stepFrame, totalDuration } from './engine';
 import { tokenColor } from '../components/Stage';
 import type { TokenDisplay } from './tactics';
+import { drawingOpacity, drawingPath, isFilled } from './drawings';
+
+const NOSE = new Path2D(`M${TOKEN_R - 0.08} -0.34 L${TOKEN_R + 0.3} 0 L${TOKEN_R - 0.08} 0.34 Z`);
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** Dessine une frame sur un canvas (utilisé pour l'export vidéo / image). */
-export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay) {
+export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay, still = false) {
   const s = size / VIEW.w;
   ctx.save();
   ctx.fillStyle = '#0b1e3f';
@@ -37,6 +40,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
   g.addColorStop(1, '#2f6fb0');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, COURT_W, COURT_H);
+  ctx.globalAlpha = 0.78;
+  ctx.fillStyle = '#c0504d';
+  ctx.fill(new Path2D(PATHS.nineArea));
+  ctx.globalAlpha = 1;
   ctx.fillStyle = '#2a5f9e';
   ctx.fill(new Path2D(PATHS.sixMeters));
 
@@ -53,12 +60,71 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
   ctx.lineWidth = 0.16;
   ctx.stroke(new Path2D(PATHS.goal));
 
+  // tracés (zones, lignes, flèches, textes)
+  for (const d of play.drawings ?? []) {
+    const o = drawingOpacity(d, frame.stepIndex, frame.t, !still);
+    if (o <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha = o;
+    ctx.strokeStyle = d.color;
+    ctx.fillStyle = d.color;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (d.type === 'texte') {
+      ctx.font = `800 0.62px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 0.14;
+      ctx.strokeStyle = d.color === '#0f172a' ? '#fff' : '#0f172a';
+      ctx.strokeText(d.text ?? '', d.points[0].x, d.points[0].y);
+      ctx.fillText(d.text ?? '', d.points[0].x, d.points[0].y);
+    } else {
+      const path = drawingPath(d);
+      if (path) {
+        const p2 = new Path2D(path);
+        ctx.setLineDash(d.dashed ? [0.35, 0.25] : []);
+        if (isFilled(d.type)) {
+          ctx.globalAlpha = o * 0.24;
+          ctx.fill(p2);
+          ctx.globalAlpha = o;
+          ctx.lineWidth = 0.08;
+        } else ctx.lineWidth = 0.14;
+        ctx.stroke(p2);
+        if (d.type === 'fleche') {
+          const [a, b] = d.points;
+          const an = Math.atan2(b.y - a.y, b.x - a.x);
+          ctx.setLineDash([]);
+          ctx.translate(b.x, b.y);
+          ctx.rotate(an);
+          ctx.beginPath();
+          ctx.moveTo(0.1, 0);
+          ctx.lineTo(-0.4, -0.25);
+          ctx.lineTo(-0.4, 0.25);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   for (const t of play.tokens) {
     const p = frame.positions[t.id];
     if (!p) continue;
     const color = tokenColor(t);
     ctx.save();
     ctx.translate(p.x, p.y);
+    const face = frame.facing?.[t.id];
+    if (t.kind !== 'cone' && face !== undefined) {
+      ctx.save();
+      ctx.rotate(face);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 0.06;
+      ctx.fill(NOSE);
+      ctx.stroke(NOSE);
+      ctx.restore();
+    }
     ctx.shadowColor = 'rgba(0,0,0,.45)';
     ctx.shadowBlur = 0.15 * s;
     ctx.shadowOffsetY = 0.08 * s;
@@ -135,7 +201,7 @@ export async function recordVideo(play: Play, onProgress: (p: number) => void, s
 
   const total = totalDuration(play);
   const hold = 0.8;
-  drawFrame(ctx, play, stepFrame(play, 0), size, header, display);
+  drawFrame(ctx, play, stepFrame(play, 0), size, header, display, true);
   rec.start(250);
 
   await new Promise<void>((resolve) => {
@@ -160,6 +226,6 @@ export function snapshotPng(play: Play, stepIndex: number, size = 1080, display?
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size + header;
-  drawFrame(canvas.getContext('2d')!, play, stepFrame(play, stepIndex), size, header, display);
+  drawFrame(canvas.getContext('2d')!, play, stepFrame(play, stepIndex), size, header, display, true);
   return new Promise((r) => canvas.toBlob((b) => r(b!), 'image/png'));
 }

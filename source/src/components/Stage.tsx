@@ -1,9 +1,12 @@
-import { useId, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { Frame, Play, Token, Vec } from '../types';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import type { Drawing, DrawingType, Frame, Play, Token, Vec } from '../types';
 import type { TokenDisplay } from '../lib/tactics';
 import { Court } from './Court';
 import { GK_COLORS, TEAM_COLORS, TOKEN_R, VIEW, clampToView } from '../lib/court';
-import { controlFromMid, dist, fullPath, isPass, lerp, midFromControl, quad, resolveBall, same, stepPositions } from '../lib/engine';
+import { controlFromMid, dist, frameIntents, fullPath, isPass, isShotTarget, lerp, midFromControl, quad, resolveBall, same, stepFacing, stepPositions } from '../lib/engine';
+import { DEG } from '../lib/facing';
+import { INTENT_META, intentColor } from '../lib/intentions';
+import { DRAW_COLORS, drawingOpacity, drawingPath, isFilled, moveDrawing } from '../lib/drawings';
 
 export const tokenColor = (t: Token) => t.color ?? (t.kind === 'goalkeeper' ? GK_COLORS[t.team] : TEAM_COLORS[t.team]);
 
@@ -65,14 +68,20 @@ const screenBar = (at: Vec, dir: Vec, half = 0.48) => {
   return `M${at.x + nx * half} ${at.y + ny * half} L${at.x - nx * half} ${at.y - ny * half}`;
 };
 
-const isShotTarget = (p: Vec | null | undefined) => !!p && p.y < 0.6 && p.x > 7.5 && p.x < 12.5;
 
 /* ---------- Props ---------- */
 
 type DragTarget =
   | { type: 'token'; id: string; offset: Vec; moved: boolean }
   | { type: 'curve'; id: string; moved: boolean }
-  | { type: 'ball'; moved: boolean };
+  | { type: 'ball'; moved: boolean }
+  | { type: 'create'; moved: boolean }
+  | { type: 'drawing'; id: string; start: Vec; orig: Vec[]; moved: boolean }
+  | { type: 'vertex'; id: string; index: number; moved: boolean };
+
+const round = (p: Vec): Vec => ({ x: +p.x.toFixed(2), y: +p.y.toFixed(2) });
+/** nez du jeton : indique l'orientation du corps */
+const NOSE = `M${TOKEN_R - 0.08} -0.34 L${TOKEN_R + 0.3} 0 L${TOKEN_R - 0.08} 0.34 Z`;
 
 export interface StageEditApi {
   stepIndex: number;
@@ -83,6 +92,15 @@ export interface StageEditApi {
   onCurve: (id: string, control: Vec | null) => void;
   onBall: (holder: string | null, pos?: Vec) => void;
   onGiveBall: (id: string) => void;
+  /** outil de tracé actif */
+  tool?: DrawingType | null;
+  penColor?: string;
+  onAddDrawing?: (d: Pick<Drawing, 'type' | 'points'> & { text?: string }) => void;
+  selectedDrawing?: string | null;
+  onSelectDrawing?: (id: string | null) => void;
+  onDrawingChange?: (id: string, points: Vec[]) => void;
+  /** molette sur le joueur sélectionné : tourne son orientation */
+  onRotate?: (id: string, deltaDeg: number) => void;
 }
 
 interface Props {
@@ -99,9 +117,13 @@ interface Props {
   focusId?: string | null;
   /** terrain clair (impression) */
   light?: boolean;
+  /** étiquettes d'intention défensive au-dessus des défenseurs */
+  showIntents?: boolean;
+  /** chevron d'orientation du corps */
+  showFacing?: boolean;
 }
 
-export function Stage({ play, frame, edit, showArrows = true, showTrails = false, className, display, focusId, light }: Props) {
+export function Stage({ play, frame, edit, showArrows = true, showTrails = false, className, display, focusId, light, showIntents = false, showFacing = true }: Props) {
   const uid = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<DragTarget | null>(null);
@@ -129,6 +151,45 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
   const positions = editing ? curPos : frame?.positions ?? stepPositions(play, 0);
   const ball = editing ? resolveBall(step.ball, curPos) : frame ? frame.ball : resolveBall(play.steps[0].ball, play.steps[0].positions);
   const ballScale = frame?.ballScale ?? 1;
+  const still = editing || !frame;
+  const facing = still ? stepFacing(play, k, positions) : (frame.facing ?? {});
+  const intents = showIntents ? frameIntents(play, still ? { positions, ball, ballScale: 1, stepIndex: k, t: 1 } : frame) : null;
+
+  /* ---------- Tracés ---------- */
+
+  const tool = editing ? (edit!.tool ?? null) : null;
+  const [draft, setDraft] = useState<{ type: DrawingType; points: Vec[] } | null>(null);
+  const [hover, setHover] = useState<Vec | null>(null);
+  useEffect(() => {
+    setDraft(null);
+    setHover(null);
+  }, [tool]);
+  const playingDraw = !!frame && !editing;
+  const selDrawing = editing ? (edit!.selectedDrawing ?? null) : null;
+  const shownDrawings = (play.drawings ?? [])
+    .map((d) => ({ d, o: d.id === selDrawing ? Math.max(0.35, drawingOpacity(d, k, 1, false)) : drawingOpacity(d, k, frame?.t ?? 1, playingDraw) }))
+    .filter((x) => x.o > 0);
+  const finishZone = (pts: Vec[]) => {
+    if (pts.length >= 3) edit?.onAddDrawing?.({ type: 'zone', points: pts });
+    setDraft(null);
+    setHover(null);
+  };
+
+  // molette : rotation du joueur sélectionné (Maj = rotation fine)
+  const editRef = useRef(edit);
+  editRef.current = edit;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !editing) return;
+    const on = (e: WheelEvent) => {
+      const ed = editRef.current;
+      if (!ed?.selectedId || !ed.onRotate) return;
+      e.preventDefault();
+      ed.onRotate(ed.selectedId, (e.deltaY > 0 ? 1 : -1) * (e.shiftKey ? 3 : 15));
+    };
+    svg.addEventListener('wheel', on, { passive: false });
+    return () => svg.removeEventListener('wheel', on);
+  }, [editing]);
 
   /* ---------- Pointeur ---------- */
 
@@ -153,12 +214,13 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
   };
 
   const onPointerMove = (e: RPointerEvent) => {
+    if (tool === 'zone' && draft) setHover(toSvg(e));
     const d = drag.current;
     if (!d || !edit) return;
     // petit seuil pour qu'un tap au doigt ne soit pas pris pour un déplacement
     if (!d.moved && Math.hypot(e.clientX - startPt.current.x, e.clientY - startPt.current.y) < 4) return;
     const p = toSvg(e);
-    if (!d.moved) edit.onBeginChange(); // point d'annulation seulement si quelque chose bouge
+    if (!d.moved && d.type !== 'create') edit.onBeginChange(); // point d'annulation seulement si quelque chose bouge
     d.moved = true;
     if (d.type === 'token') {
       const c = clampToView(p.x - d.offset.x, p.y - d.offset.y);
@@ -167,6 +229,17 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
       const a = prev.positions[d.id];
       const b = step.positions[d.id];
       edit.onCurve(d.id, controlFromMid(a, p, b));
+    } else if (d.type === 'create') {
+      setDraft((dr) => dr && { ...dr, points: [dr.points[0], round(p)] });
+    } else if (d.type === 'drawing') {
+      edit.onDrawingChange?.(d.id, moveDrawing(d.orig, p.x - d.start.x, p.y - d.start.y));
+    } else if (d.type === 'vertex') {
+      const dw = play.drawings?.find((x) => x.id === d.id);
+      if (dw) {
+        const pts = dw.points.slice();
+        pts[d.index] = round(p);
+        edit.onDrawingChange?.(d.id, pts);
+      }
     } else if (d.type === 'ball') {
       const near = nearestToken(p);
       setBallHover(near);
@@ -191,6 +264,90 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
       if (near) edit.onBall(near);
       setBallHover(null);
     }
+    if (d.type === 'create') {
+      if (draft && dist(draft.points[0], draft.points[1]) > 0.3) edit.onAddDrawing?.({ type: draft.type, points: draft.points });
+      setDraft(null);
+    }
+  };
+
+  const onBackgroundDown = (e: RPointerEvent) => {
+    if (!editing) return;
+    if (!tool) {
+      edit!.onSelect(null);
+      edit!.onSelectDrawing?.(null);
+      return;
+    }
+    const p = round(toSvg(e));
+    if (tool === 'texte') return edit!.onAddDrawing?.({ type: 'texte', points: [p], text: 'Texte' });
+    if (tool === 'zone') {
+      e.preventDefault();
+      const dbl = isDoubleTap('zone');
+      const pts = draft?.points ?? [];
+      if (pts.length >= 3 && dist(p, pts[0]) < 0.7) return finishZone(pts);
+      if (dbl && pts.length >= 3) return finishZone(dist(p, pts[pts.length - 1]) < 0.5 ? pts : [...pts, p]);
+      setDraft({ type: 'zone', points: [...pts, p] });
+      return;
+    }
+    startDrag(e, { type: 'create', moved: false });
+    setDraft({ type: tool, points: [p, p] });
+  };
+
+  const drawColor = (c: string) => (light && c === '#ffffff' ? '#334155' : c);
+  const renderDrawing = (d: Drawing, o: number, isDraft = false) => {
+    const sel = d.id === selDrawing;
+    const color = drawColor(d.color);
+    const grab =
+      editing && !tool && !isDraft
+        ? (e: RPointerEvent) => {
+            edit!.onSelect(null);
+            edit!.onSelectDrawing?.(d.id);
+            startDrag(e, { type: 'drawing', id: d.id, start: toSvg(e), orig: d.points, moved: false });
+          }
+        : undefined;
+    const style = { pointerEvents: tool || isDraft ? ('none' as const) : undefined };
+    if (d.type === 'texte') {
+      const p = d.points[0];
+      return (
+        <g key={d.id} opacity={o} style={style} className={grab ? 'cursor-move' : undefined} onPointerDown={grab}>
+          <text
+            x={p.x}
+            y={p.y}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={0.62}
+            fontWeight={800}
+            fill={color}
+            stroke={d.color === '#0f172a' || light ? '#fff' : '#0f172a'}
+            strokeWidth={0.14}
+            paintOrder="stroke"
+            style={{ fontFamily: 'inherit' }}
+          >
+            {d.text}
+          </text>
+          {sel && <circle cx={p.x} cy={p.y} r={0.18} fill="#fff" stroke="#0f172a" strokeWidth={0.05} />}
+        </g>
+      );
+    }
+    const path = drawingPath(d);
+    if (!path) return null;
+    const filled = isFilled(d.type);
+    return (
+      <g key={d.id} opacity={o} style={style} className={grab ? 'cursor-move' : undefined} onPointerDown={grab}>
+        {grab && <path d={path} fill={filled ? 'transparent' : 'none'} stroke="transparent" strokeWidth={0.7} />}
+        <path
+          d={path}
+          fill={filled ? color : 'none'}
+          fillOpacity={filled ? 0.24 : undefined}
+          stroke={color}
+          strokeWidth={filled ? 0.08 : 0.14}
+          strokeDasharray={d.dashed ? '0.35 0.25' : undefined}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          markerEnd={d.type === 'fleche' ? `url(#ah-${uid}-${color.slice(1)})` : undefined}
+        />
+        {sel && <path d={path} fill="none" stroke={light ? '#0f172a' : '#fff'} strokeWidth={0.04} strokeDasharray="0.12 0.12" />}
+      </g>
+    );
   };
 
   const nearestToken = (p: Vec) => {
@@ -273,12 +430,12 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onPointerDown={() => editing && edit!.onSelect(null)}
+      onPointerDown={onBackgroundDown}
       role="img"
       aria-label={`Schéma : ${play.title}`}
     >
       <defs>
-        {[...new Set(play.tokens.map(tokenColor).concat('#facc15', '#f97316', '#ca8a04'))].map((c) => (
+        {[...new Set(play.tokens.map(tokenColor).concat('#facc15', '#f97316', '#ca8a04', '#334155', ...DRAW_COLORS.map((x) => x.c)))].map((c) => (
           <marker key={c} id={`ah-${uid}-${c.slice(1)}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse" markerUnits="strokeWidth">
             <path d="M0 0 L10 5 L0 10 Z" fill={c} stroke="#fff" strokeWidth="0.8" />
           </marker>
@@ -308,6 +465,16 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
             opacity={t.id === focusId ? 0.9 : 0.55}
           />
         ))}
+
+      {shownDrawings.map(({ d, o }) => renderDrawing(d, o))}
+      {draft &&
+        renderDrawing(
+          { id: 'draft', type: draft.type, points: draft.type === 'zone' && hover ? [...draft.points, hover] : draft.points, color: edit?.penColor ?? '#ef4444', from: 0 },
+          0.9,
+          true,
+        )}
+      {draft?.type === 'zone' &&
+        draft.points.map((p, i) => <circle key={`dz-${i}`} cx={p.x} cy={p.y} r={i === 0 ? 0.22 : 0.12} fill="#fff" stroke="#0f172a" strokeWidth={0.04} style={{ pointerEvents: 'none' }} />)}
 
       {ghostTokens.map((t) => {
         const p = prevPos![t.id];
@@ -358,6 +525,7 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
             key={t.id}
             transform={`translate(${p.x} ${p.y})`}
             opacity={dim(t.id)}
+            style={tool ? { pointerEvents: 'none' } : undefined}
             className={editing ? 'cursor-grab active:cursor-grabbing' : undefined}
             onPointerDown={editing ? (e) => startDrag(e, { type: 'token', id: t.id, offset: { x: toSvg(e).x - p.x, y: toSvg(e).y - p.y }, moved: false }) : undefined}
           >
@@ -365,6 +533,9 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
             {editing && t.auto && <circle r={TOKEN_R + 0.16} fill="none" stroke="#fde047" strokeWidth={0.06} strokeDasharray="0.14 0.1" />}
             {focusId === t.id && <circle r={TOKEN_R + 0.3} fill="none" stroke="#fde047" strokeWidth={0.14} />}
             {(selected || ballHover === t.id) && <circle r={TOKEN_R + 0.22} fill="none" stroke={ballHover === t.id ? '#facc15' : '#fff'} strokeWidth={0.1} opacity={0.9} />}
+            {showFacing && t.kind !== 'cone' && facing[t.id] !== undefined && (
+              <path d={NOSE} transform={`rotate(${(facing[t.id] / DEG).toFixed(1)})`} fill={color} stroke="#fff" strokeWidth={0.06} strokeLinejoin="round" />
+            )}
             {t.kind === 'cone' ? (
               <path d="M0 -0.5 L0.45 0.35 L-0.45 0.35 Z" fill={color} stroke="#fff" strokeWidth={0.07} filter={`url(#sh-${uid})`} />
             ) : (
@@ -405,7 +576,43 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
         </g>
       ))}
 
+      {intents &&
+        Object.entries(intents).map(([id, it]) => {
+          const p = positions[id];
+          if (!p) return null;
+          const label = INTENT_META[it].court;
+          const w = label.length * 0.24 + 0.5;
+          return (
+            <g key={`it-${id}`} transform={`translate(${p.x} ${p.y - TOKEN_R - 0.48})`} opacity={dim(id)} style={{ pointerEvents: 'none' }}>
+              <rect x={-w / 2} y={-0.3} width={w} height={0.6} rx={0.3} fill={intentColor(it)} stroke="#fff" strokeWidth={0.05} />
+              <text y={0.02} textAnchor="middle" dominantBaseline="central" fontSize={0.36} fontWeight={800} fill="#fff" style={{ fontFamily: 'inherit' }}>
+                {label}
+              </text>
+            </g>
+          );
+        })}
+
       {editing &&
+        !tool &&
+        selDrawing &&
+        (play.drawings ?? [])
+          .find((d) => d.id === selDrawing && d.type !== 'texte')
+          ?.points.map((p, i) => (
+            <circle
+              key={`v-${i}`}
+              cx={p.x}
+              cy={p.y}
+              r={0.2}
+              fill="#fff"
+              stroke="#0f172a"
+              strokeWidth={0.05}
+              className="cursor-move"
+              onPointerDown={(e) => startDrag(e, { type: 'vertex', id: selDrawing, index: i, moved: false })}
+            />
+          ))}
+
+      {editing &&
+        !tool &&
         handles.map((h) => (
           <g key={`h-${h.id}`} className="cursor-grab" onPointerDown={(e) => startDrag(e, { type: 'curve', id: h.id, moved: false })}>
             <circle cx={h.p.x} cy={h.p.y} r={0.42} fill="transparent" />
@@ -417,6 +624,7 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
         <g
           transform={`translate(${ball.x} ${ball.y}) scale(${ballScale})`}
           className={editing ? 'cursor-grab' : undefined}
+          style={tool ? { pointerEvents: 'none' } : undefined}
           onPointerDown={editing ? (e) => startDrag(e, { type: 'ball', moved: false }) : undefined}
         >
           {editing && <circle r={0.6} fill="transparent" />}

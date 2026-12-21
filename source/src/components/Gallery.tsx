@@ -57,7 +57,13 @@ export function Gallery() {
   return (
     <div className="min-h-full">
       <header className="relative overflow-hidden bg-gradient-to-br from-brand-600 to-brand-900 pb-16 pt-4 text-white [clip-path:polygon(0_0,100%_0,100%_85%,0_100%)]">
-        <nav className="mx-auto mb-4 flex max-w-6xl justify-end gap-2 px-4">
+        <nav className="mx-auto mb-4 flex max-w-6xl flex-wrap justify-end gap-2 px-4">
+          <button className="btn mr-auto bg-white px-3 py-1.5 text-brand-700 shadow hover:bg-blue-50" onClick={() => navigate('/cahier')}>
+            <Icon name="book" className="h-4 w-4" /> Fondamentaux
+          </button>
+          <button className="btn bg-white/10 px-3 py-1.5 text-white hover:bg-white/20" onClick={() => navigate('/seances')}>
+            <Icon name="clock" className="h-4 w-4" /> Séances
+          </button>
           <button className="btn bg-white/10 px-3 py-1.5 text-white hover:bg-white/20" onClick={() => navigate('/equipe')}>
             <Icon name="users" className="h-4 w-4" /> Mon équipe{roster.length ? ` (${roster.length})` : ''}
           </button>
@@ -190,7 +196,7 @@ function PlayCard({ play, club }: { play: Play; club?: 'club' | 'copie' }) {
       </button>
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-center gap-1.5">
-          <span className={`w-fit rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${play.category === 'attaque' ? 'bg-blue-50 text-brand-600' : 'bg-red-50 text-red-600'}`}>
+          <span className={`w-fit rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${play.category === 'attaque' ? 'bg-blue-50 text-brand-600' : 'bg-violet-50 text-violet-700'}`}>
             {phaseLabel(play.phase) ?? (play.category === 'attaque' ? 'Attaque' : 'Défense')}
           </span>
           {play.force && play.force !== '6c6' && <span className="rounded-md bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700">{play.force.replace('c', ' c ')}</span>}

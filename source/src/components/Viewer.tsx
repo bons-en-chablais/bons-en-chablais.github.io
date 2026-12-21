@@ -11,9 +11,10 @@ import { navigate } from '../App';
 import { useTokenDisplay } from '../lib/useDisplay';
 import { defaultPhase, phaseLabel } from '../lib/tactics';
 import { useCatalog } from '../lib/club';
+import { fichePlayById } from '../content/fichePlays';
 
 export function Viewer({ id }: { id: string }) {
-  const play = useCatalog().find(id);
+  const play = useCatalog().find(id) ?? fichePlayById(id);
   if (!play)
     return (
       <div className="p-10 text-center">
@@ -27,9 +28,15 @@ export function Viewer({ id }: { id: string }) {
     <PlayViewer
       play={play}
       actions={
-        <button className="btn bg-white/10 text-white hover:bg-white/20" onClick={() => navigate(`/editer/${play.id}`)}>
-          <Icon name="edit" className="h-4 w-4" /> <span className="hidden sm:inline">Modifier</span>
-        </button>
+        play.fiche ? (
+          <button className="btn bg-white/10 text-white hover:bg-white/20" onClick={() => navigate(`/fiches/${play.fiche}`)}>
+            <Icon name="book" className="h-4 w-4" /> <span className="hidden sm:inline">Fiche {play.fiche}</span>
+          </button>
+        ) : (
+          <button className="btn bg-white/10 text-white hover:bg-white/20" onClick={() => navigate(`/editer/${play.id}`)}>
+            <Icon name="edit" className="h-4 w-4" /> <span className="hidden sm:inline">Modifier</span>
+          </button>
+        )
       }
     />
   );
@@ -40,6 +47,8 @@ export function PlayViewer({ play, actions }: { play: Play; actions?: ReactNode 
   const player = usePlayer(play, { autoplay: true });
   const [arrows, setArrows] = useState(true);
   const [trails, setTrails] = useState(false);
+  const hasIntents = play.tokens.some((t) => t.auto && t.kind === 'player') || play.steps.some((s) => s.intents && Object.keys(s.intents).length);
+  const [intents, setIntents] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const display = useTokenDisplay(play);
@@ -73,7 +82,7 @@ export function PlayViewer({ play, actions }: { play: Play; actions?: ReactNode 
           <Icon name="back" />
         </button>
         <div className="min-w-0 flex-1">
-          <div className={`text-[11px] font-bold uppercase tracking-wider ${play.category === 'attaque' ? 'text-blue-300' : 'text-red-300'}`}>
+          <div className={`text-[11px] font-bold uppercase tracking-wider ${play.category === 'attaque' ? 'text-blue-300' : 'text-violet-300'}`}>
             {phaseLabel(play.phase ?? defaultPhase(play.category))}
             {play.force && play.force !== '6c6' ? ` · ${play.force.replace('c', ' c ')}` : ''}
             {play.code && <span className="ml-2 rounded bg-amber-400 px-1.5 py-0.5 text-amber-950">{play.code}</span>}
@@ -95,7 +104,7 @@ export function PlayViewer({ play, actions }: { play: Play; actions?: ReactNode 
       </header>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
-        <Stage play={play} frame={frame} showArrows={arrows} showTrails={trails} display={display} focusId={focusId} className="h-full w-full" />
+        <Stage play={play} frame={frame} showArrows={arrows} showTrails={trails} display={display} focusId={focusId} showIntents={hasIntents && intents} className="h-full w-full" />
       </div>
 
       <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2">
@@ -132,6 +141,11 @@ export function PlayViewer({ play, actions }: { play: Play; actions?: ReactNode 
           <label className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={arrows} onChange={(e) => setArrows(e.target.checked)} /> Flèches de déplacement
           </label>
+          {hasIntents && (
+            <label className="flex cursor-pointer items-center gap-1.5" title="Intention défensive de chaque défenseur (cahier des fondamentaux)">
+              <input type="checkbox" checked={intents} onChange={(e) => setIntents(e.target.checked)} /> Intentions
+            </label>
+          )}
           <label className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={trails} onChange={(e) => setTrails(e.target.checked)} /> Trajectoires complètes
           </label>

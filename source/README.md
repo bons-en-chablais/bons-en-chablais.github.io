@@ -38,6 +38,25 @@ Les combinaisons créées ou importées restent dans le navigateur de chaque app
 
 Une combinaison du club est en lecture seule : « Modifier » crée une copie sur l'appareil (badge « CLUB · MA COPIE »). Supprimer cette copie fait réapparaître la version du club. Pour diffuser une modification, il faut republier.
 
+## Cahier des fondamentaux (`#/cahier`)
+
+Le cahier du coach (CA_fondamentaux1) est intégré et public :
+
+- **Le joueur** : les 3 familles et 9 intentions, l'arbre de décision interactif, l'organisation individuelle, le 1c1. Chaque intention a sa page avec l'animation de sa fiche.
+- **Le collectif** : principes, 10 systèmes défensifs schématisés, attaquer chaque dispositif, transition.
+- **Le planning** : les 7 cycles de la saison (le cycle en cours est mis en avant), un cycle détaillé, les tests, la grille d'observation.
+- **Fiches** (`#/fiches`) : les 15 exercices animés, copiables dans son playbook pour les modifier.
+- **Séances** (`#/seances`) : 10 séances de 90 min et un **mode terrain** chronométré (bip à chaque bloc, écran maintenu allumé).
+- **Glossaire** et sources.
+
+Le contenu est dans `src/content/` (`cahier.ts`, `fiches.ts`, `fichePlays.ts` pour les animations).
+
+## Intentions, orientation et tracés
+
+- Les défenseurs automatiques affichent leur **intention** (Harceler, Aider, Glisser…) : case « Intentions » dans l'éditeur et le lecteur. On peut la forcer par joueur et par étape.
+- Chaque joueur a un **nez** qui montre son orientation (automatique : défenseurs vers le ballon, porteur vers le but). Molette sur un joueur pour la tourner, ou le cadran du panneau.
+- **Tracés** : ligne, flèche, zone, rectangle, cercle, texte, avec couleur et visibilité par étape.
+
 ## Défense automatique
 
 Le bouton **Défense auto** fait réagir les défenseurs au ballon : glissement du bloc, sortie sur le porteur, aide intérieure, prise du pivot, avancé qui suit le ballon, gardien bien placé. Ils réagissent avec environ 0,3 s de retard, comme de vrais joueurs.

@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BallState, EasingName, PassTiming, Phase, Play, RosterPlayer, Token, TokenKind, Team, Vec } from '../types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BallState, Drawing, DrawingType, EasingName, PassTiming, Phase, Play, RosterPlayer, Token, TokenKind, Team, Vec } from '../types';
+import type { IntentionId } from '../content/types';
+import { DRAW_COLORS, DRAW_TOOLS, toolName } from '../lib/drawings';
+import { DEG } from '../lib/facing';
+import { FAMILY_LABELS, INTENT_IDS, INTENT_META } from '../lib/intentions';
 import { usePlaybook } from '../store';
 import { usePlayer } from '../lib/usePlayer';
-import { EASING_LABELS, PASS_LABELS, cloneStep, computeFrame, isPass, same, stepPositions, stepStartTime, totalDuration } from '../lib/engine';
+import { EASING_LABELS, PASS_LABELS, cloneStep, computeFrame, isPass, same, stepFacing, stepPositions, stepStartTime, totalDuration } from '../lib/engine';
 import { AI_LEVELS } from '../lib/defense';
 import { FORCES, PHASES, autoAssign, defaultPhase } from '../lib/tactics';
 import { useTokenDisplay } from '../lib/useDisplay';
@@ -17,7 +21,7 @@ import { Icon } from './Icon';
 import { toast } from './Toast';
 import { navigate } from '../App';
 
-const PALETTE = ['#2563eb', '#0ea5e9', '#0f766e', '#16a34a', '#dc2626', '#ea580c', '#9333ea', '#db2777', '#f59e0b', '#334155'];
+const PALETTE = ['#2563eb', '#0ea5e9', '#0f766e', '#16a34a', '#6d4aff', '#dc2626', '#ea580c', '#9333ea', '#db2777', '#f59e0b', '#334155'];
 const sameBall = (a: BallState, b: BallState) => a.holder === b.holder && (a.holder !== null || same(a.pos, b.pos));
 
 export function Editor({ id }: { id: string }) {
@@ -65,6 +69,11 @@ function EditorInner({ play }: { play: Play }) {
 
   const [k, setK] = useState(play.steps.length > 1 ? 1 : 0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [tool, setTool] = useState<DrawingType | null>(null);
+  const [pen, setPen] = useState('#ef4444');
+  const [selDrawing, setSelDrawing] = useState<string | null>(null);
+  const [showIntents, setShowIntents] = useState(true);
+  const lastRotate = useRef(0);
   const [exporting, setExporting] = useState(false);
   const [help, setHelp] = useState(() => !localStorage.getItem('pb-help-seen'));
   const player = usePlayer(play);
@@ -75,6 +84,7 @@ function EditorInner({ play }: { play: Play }) {
   const stepIdx = Math.min(k, play.steps.length - 1);
   const step = play.steps[stepIdx];
   const selToken = play.tokens.find((t) => t.id === selected) ?? null;
+  const selDraw = play.drawings?.find((d) => d.id === selDrawing) ?? null;
   const mut = useCallback((fn: (d: Play) => void, record = true) => update(play.id, fn, { record }), [update, play.id]);
 
   /* ---------- Actions sur le terrain ---------- */
@@ -82,7 +92,36 @@ function EditorInner({ play }: { play: Play }) {
   const editApi: StageEditApi = {
     stepIndex: stepIdx,
     selectedId: selected,
-    onSelect: setSelected,
+    onSelect: (tid) => {
+      setSelected(tid);
+      if (tid) setSelDrawing(null);
+    },
+    tool,
+    penColor: pen,
+    selectedDrawing: selDrawing,
+    onSelectDrawing: (did) => {
+      setSelDrawing(did);
+      if (did) setSelected(null);
+    },
+    onAddDrawing: (dr) => {
+      const did = uid();
+      mut((d) => void (d.drawings ??= []).push({ id: did, color: pen, from: stepIdx, ...dr }));
+      setSelDrawing(did);
+      setSelected(null);
+      if (dr.type === 'texte') setTool(null);
+    },
+    onDrawingChange: (did, pts) =>
+      mut((d) => {
+        const x = d.drawings?.find((y) => y.id === did);
+        if (x) x.points = pts;
+      }, false),
+    onRotate: (tid, delta) => {
+      const now = performance.now();
+      if (now - lastRotate.current > 700) checkpoint(play.id);
+      lastRotate.current = now;
+      const cur = stepFacing(play, stepIdx, stepPositions(play, stepIdx))[tid] ?? 0;
+      setFacing(tid, Math.round(cur / DEG + delta), false);
+    },
     onBeginChange: () => checkpoint(play.id),
     onMoveToken: (tid, pos) => {
       // état le plus récent (plusieurs mouvements peuvent arriver avant le re-rendu)
@@ -129,6 +168,36 @@ function EditorInner({ play }: { play: Play }) {
         d.steps[j].ball = { ...ball };
       }
     }, record);
+
+  /* ---------- Orientation, intentions, tracés ---------- */
+
+  const setFacing = (tid: string, deg: number | null, record = true) =>
+    mut((d) => {
+      const s = d.steps[stepIdx];
+      if (deg === null) {
+        if (s.facing) delete s.facing[tid];
+      } else (s.facing ??= {})[tid] = ((((deg + 180) % 360) + 360) % 360) - 180;
+    }, record);
+
+  const setIntent = (tid: string, it: IntentionId | null) =>
+    mut((d) => {
+      const s = d.steps[stepIdx];
+      if (!it) {
+        if (s.intents) delete s.intents[tid];
+      } else (s.intents ??= {})[tid] = it;
+    });
+
+  const patchDrawing = (did: string, patch: Partial<Drawing>, record = true) =>
+    mut((d) => {
+      const x = d.drawings?.find((y) => y.id === did);
+      if (x) Object.assign(x, patch);
+      if (x && 'to' in patch && patch.to === undefined) delete x.to;
+    }, record);
+
+  const removeDrawing = (did: string) => {
+    mut((d) => void (d.drawings = d.drawings?.filter((x) => x.id !== did)));
+    setSelDrawing(null);
+  };
 
   /* ---------- Défense automatique ---------- */
 
@@ -190,6 +259,10 @@ function EditorInner({ play }: { play: Play }) {
     const fresh = cloneStep(play.steps[stepIdx], uid());
     mut((d) => {
       d.steps.splice(stepIdx + 1, 0, fresh);
+      d.drawings?.forEach((x) => {
+        if (x.from > stepIdx) x.from++;
+        if (x.to !== undefined && x.to > stepIdx) x.to++;
+      });
     });
     setK(stepIdx + 1);
     toast(`Étape ${stepIdx + 1} créée : déplacez les joueurs`);
@@ -200,6 +273,10 @@ function EditorInner({ play }: { play: Play }) {
     mut((d) => {
       d.steps.splice(stepIdx, 1);
       if (stepIdx === 0) d.steps[0].curves = {};
+      d.drawings?.forEach((x) => {
+        if (x.from > stepIdx) x.from--;
+        if (x.to !== undefined && x.to >= stepIdx) x.to = Math.max(x.from, x.to - 1);
+      });
     });
     setK(Math.max(0, stepIdx - 1));
   };
@@ -254,7 +331,9 @@ function EditorInner({ play }: { play: Play }) {
         for (const id in s.positions) s.positions[id] = f(s.positions[id]);
         for (const id in s.curves) s.curves[id] = f(s.curves[id]);
         if (s.ball.pos) s.ball.pos = f(s.ball.pos);
+        for (const id in s.facing ?? {}) s.facing![id] = s.facing![id] === 0 || Math.abs(s.facing![id]) === 180 ? 180 - Math.abs(s.facing![id]) : Math.sign(s.facing![id]) * (180 - Math.abs(s.facing![id]));
       });
+      d.drawings?.forEach((x) => (x.points = x.points.map(f)));
     });
 
   /* ---------- Aperçu ---------- */
@@ -296,7 +375,12 @@ function EditorInner({ play }: { play: Play }) {
       else if (e.key === 'ArrowLeft') setK((v) => Math.max(0, v - 1));
       else if (e.key.toLowerCase() === 'n' && !mod) addStep();
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) removeToken(selected);
-      else if (e.key === 'Escape') setSelected(null);
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && selDrawing) removeDrawing(selDrawing);
+      else if (e.key === 'Escape') {
+        setSelected(null);
+        setSelDrawing(null);
+        setTool(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -321,7 +405,7 @@ function EditorInner({ play }: { play: Play }) {
           aria-label="Nom de la combinaison"
         />
         <select
-          className={`rounded-lg px-2 py-1.5 text-xs font-bold uppercase ${play.category === 'attaque' ? 'bg-blue-50 text-brand-600' : 'bg-red-50 text-red-600'}`}
+          className={`rounded-lg px-2 py-1.5 text-xs font-bold uppercase ${play.category === 'attaque' ? 'bg-blue-50 text-brand-600' : 'bg-violet-50 text-violet-700'}`}
           value={play.category}
           onChange={(e) =>
             mut((d) => {
@@ -355,8 +439,8 @@ function EditorInner({ play }: { play: Play }) {
         <section className="relative flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2 text-xs">
             <ToolButton color="#2563eb" onClick={() => addToken('player', 'A')} label="Attaquant" />
-            <ToolButton color="#dc2626" onClick={() => addToken('player', 'B')} label="Défenseur" />
-            <ToolButton color="#9333ea" square onClick={() => addToken('goalkeeper', 'B')} label="Gardien" />
+            <ToolButton color="#6d4aff" onClick={() => addToken('player', 'B')} label="Défenseur" />
+            <ToolButton color="#16a34a" square onClick={() => addToken('goalkeeper', 'B')} label="Gardien" />
             <ToolButton color="#f59e0b" cone onClick={() => addToken('cone', 'N')} label="Plot" />
             <span className="mx-1 h-5 w-px bg-slate-300" />
             {defenders.length > 0 && (
@@ -371,11 +455,56 @@ function EditorInner({ play }: { play: Play }) {
             <button className="btn-ghost px-2 py-1 text-xs" onClick={mirror} title="Inverser gauche / droite">
               <Icon name="mirror" className="h-4 w-4" /> Symétrie
             </button>
+            {defenders.length > 0 && (
+              <label className="flex cursor-pointer items-center gap-1 px-1 font-semibold text-slate-600" title="Affiche l'intention défensive (harceler, aider, glisser…) au-dessus des défenseurs">
+                <input type="checkbox" checked={showIntents} onChange={(e) => setShowIntents(e.target.checked)} /> Intentions
+              </label>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1 px-3 pt-1.5 text-xs">
+            <span className="mr-1 font-bold uppercase tracking-wide text-slate-400">Tracés</span>
+            {DRAW_TOOLS.map((tl) => (
+              <button
+                key={tl.id}
+                className={`btn gap-1 px-2 py-1 text-xs ${tool === tl.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'}`}
+                onClick={() => {
+                  setTool(tool === tl.id ? null : tl.id);
+                  setSelected(null);
+                }}
+                title={tl.aide}
+              >
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d={tl.icon} />
+                </svg>
+                <span className="hidden sm:inline">{tl.nom}</span>
+              </button>
+            ))}
+            {(tool || selDraw) && (
+              <span className="ml-1 flex items-center gap-1">
+                {DRAW_COLORS.map(({ c, nom }) => (
+                  <button
+                    key={c}
+                    title={nom}
+                    className={`h-5 w-5 rounded-full ring-1 ring-slate-300 ${(selDraw?.color ?? pen) === c ? 'outline-2 outline-offset-1 outline-slate-900' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => {
+                      setPen(c);
+                      if (selDraw) patchDrawing(selDraw.id, { color: c });
+                    }}
+                  />
+                ))}
+              </span>
+            )}
           </div>
 
           <div className="relative min-h-[320px] flex-1 p-2">
-            <Stage play={play} frame={frame} edit={editApi} display={display} className="absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]" />
-            {!previewing && stepIdx > 0 && (
+            <Stage play={play} frame={frame} edit={editApi} display={display} showIntents={showIntents} className={`absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)] ${tool ? 'cursor-crosshair' : ''}`} />
+            {tool && (
+              <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-slate-900/80 px-3 py-1 text-xs font-medium text-white backdrop-blur">
+                {DRAW_TOOLS.find((x) => x.id === tool)!.aide} · Échap pour finir
+              </div>
+            )}
+            {!tool && !previewing && stepIdx > 0 && (
               <div className="pointer-events-none absolute left-1/2 top-3 hidden -translate-x-1/2 rounded-full md:block bg-slate-900/70 px-3 py-1 text-xs font-medium text-white backdrop-blur">
                 Étape {stepIdx} · les cercles pâles = position à l'étape précédente
               </div>
@@ -421,7 +550,16 @@ function EditorInner({ play }: { play: Play }) {
 
         {/* ---------- Panneau latéral ---------- */}
         <aside className="max-h-[34vh] shrink-0 overflow-y-auto border-t border-slate-200 bg-white p-4 lg:max-h-none lg:w-80 lg:border-l lg:border-t-0">
-          {selToken ? (
+          {selDraw ? (
+            <DrawingPanel
+              d={selDraw}
+              stepIdx={stepIdx}
+              nSteps={play.steps.length}
+              onPatch={(p, rec) => patchDrawing(selDraw.id, p, rec)}
+              onRemove={() => removeDrawing(selDraw.id)}
+              onClose={() => setSelDrawing(null)}
+            />
+          ) : selToken ? (
             <TokenPanel
               token={selToken}
               hasBall={step.ball.holder === selToken.id}
@@ -437,6 +575,11 @@ function EditorInner({ play }: { play: Play }) {
               screen={stepIdx > 0 && selToken.kind === 'player' ? (step.screens ?? []).includes(selToken.id) : undefined}
               onScreen={() => toggleScreen(selToken.id)}
               onAuto={selToken.team === 'B' && selToken.kind !== 'cone' ? (on) => setAutoOne(selToken.id, on) : undefined}
+              facing={step.facing?.[selToken.id]}
+              onFacing={(deg) => setFacing(selToken.id, deg)}
+              intent={step.intents?.[selToken.id] ?? null}
+              onIntent={(it) => setIntent(selToken.id, it)}
+              stepLabel={stepIdx === 0 ? 'au départ' : `à l’étape ${stepIdx}`}
             />
           ) : (
             <div className="space-y-4">
@@ -661,6 +804,11 @@ function TokenPanel(props: {
   onAssign: (rid: string | null) => void;
   screen?: boolean;
   onScreen: () => void;
+  facing?: number;
+  onFacing: (deg: number | null) => void;
+  intent: IntentionId | null;
+  onIntent: (it: IntentionId | null) => void;
+  stepLabel: string;
 }) {
   const { token: t } = props;
   return (
@@ -719,6 +867,58 @@ function TokenPanel(props: {
           </select>
         </div>
       )}
+      {t.kind !== 'cone' && (
+        <div>
+          <label className="label">Orientation du corps {props.stepLabel}</label>
+          <div className="flex items-center gap-3">
+            <div className="grid grid-cols-3 gap-0.5">
+              {[-135, -90, -45, 180, null, 0, 135, 90, 45].map((deg, i) =>
+                deg === null ? (
+                  <button
+                    key={i}
+                    className={`h-8 w-8 rounded-md text-[10px] font-black ${props.facing === undefined ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                    onClick={() => props.onFacing(null)}
+                    title="Orientation automatique"
+                  >
+                    AUTO
+                  </button>
+                ) : (
+                  <button
+                    key={i}
+                    className={`flex h-8 w-8 items-center justify-center rounded-md ${props.facing === deg ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                    onClick={() => props.onFacing(deg)}
+                    title={`Tourner vers ${deg}°`}
+                  >
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" style={{ transform: `rotate(${deg}deg)` }} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                ),
+              )}
+            </div>
+            <p className="text-[11px] leading-snug text-slate-500">
+              Auto : les défenseurs regardent le ballon, le porteur le but, le pivot se place dos à la zone côté ballon. <b>Molette</b> sur le terrain pour tourner (Maj = fin).
+            </p>
+          </div>
+        </div>
+      )}
+      {t.kind !== 'cone' && (
+        <div>
+          <label className="label">Intention {props.stepLabel}</label>
+          <select className="input" value={props.intent ?? ''} onChange={(e) => props.onIntent((e.target.value || null) as IntentionId | null)}>
+            <option value="">{t.auto ? '— Lue automatiquement —' : '— Aucune —'}</option>
+            {(['perturber', 'proteger', 'recuperer'] as const).map((f) => (
+              <optgroup key={f} label={FAMILY_LABELS[f]}>
+                {INTENT_IDS.filter((i) => INTENT_META[i].famille === f).map((i) => (
+                  <option key={i} value={i}>
+                    {INTENT_META[i].n}. {INTENT_META[i].court}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+      )}
       {props.screen !== undefined && (
         <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 ring-1 ring-slate-200">
           <input type="checkbox" className="mt-0.5" checked={props.screen} onChange={props.onScreen} />
@@ -758,6 +958,76 @@ function TokenPanel(props: {
   );
 }
 
+function DrawingPanel({ d, stepIdx, nSteps, onPatch, onRemove, onClose }: { d: Drawing; stepIdx: number; nSteps: number; onPatch: (p: Partial<Drawing>, record?: boolean) => void; onRemove: () => void; onClose: () => void }) {
+  const stepName = (i: number) => (i === 0 ? 'Départ' : `Étape ${i}`);
+  const mode = d.from === 0 && d.to === undefined ? 'tout' : d.to === d.from ? 'seule' : d.to === undefined ? 'depuis' : 'plage';
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-sm font-extrabold">
+          <span className="inline-block h-4 w-4 rounded" style={{ background: d.color }} />
+          {toolName(d.type)}
+        </h3>
+        <button className="btn-icon h-8 w-8" onClick={onClose} title="Fermer">
+          <Icon name="close" className="h-4 w-4" />
+        </button>
+      </div>
+      {d.type === 'texte' && (
+        <div>
+          <label className="label">Texte</label>
+          <input className="input" autoFocus value={d.text ?? ''} onFocus={(e) => e.target.select()} onChange={(e) => onPatch({ text: e.target.value }, false)} />
+        </div>
+      )}
+      {d.type !== 'texte' && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={!!d.dashed} onChange={(e) => onPatch({ dashed: e.target.checked })} /> Pointillés
+        </label>
+      )}
+      <div>
+        <label className="label">Visible</label>
+        <Segmented
+          value={mode === 'plage' ? 'depuis' : mode}
+          options={[
+            ['tout', 'Toujours'],
+            ['depuis', 'À partir d’ici'],
+            ['seule', 'Cette étape'],
+          ]}
+          onChange={(v) => onPatch(v === 'tout' ? { from: 0, to: undefined } : v === 'seule' ? { from: stepIdx, to: stepIdx } : { from: stepIdx, to: undefined })}
+        />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <div>
+            <label className="label">De</label>
+            <select className="input px-2" value={d.from} onChange={(e) => onPatch({ from: +e.target.value, to: d.to !== undefined && d.to < +e.target.value ? +e.target.value : d.to })}>
+              {Array.from({ length: nSteps }, (_, i) => (
+                <option key={i} value={i}>
+                  {stepName(i)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Jusqu’à</label>
+            <select className="input px-2" value={d.to ?? -1} onChange={(e) => onPatch({ to: +e.target.value < 0 ? undefined : +e.target.value })}>
+              <option value={-1}>la fin</option>
+              {Array.from({ length: nSteps }, (_, i) => i)
+                .filter((i) => i >= d.from)
+                .map((i) => (
+                  <option key={i} value={i}>
+                    {stepName(i)}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">Astuce : une zone rouge « Cette étape » montre l’espace à attaquer au bon moment.</p>
+      </div>
+      <button className="btn w-full text-red-600 hover:bg-red-50" onClick={onRemove}>
+        <Icon name="trash" className="h-4 w-4" /> Supprimer le tracé
+      </button>
+    </div>
+  );
+}
+
 function HelpDialog({ onClose }: { onClose: () => void }) {
   const items: [string, string][] = [
     ['1. Placez', "À l'étape « Départ », glissez les joueurs à leur position initiale."],
@@ -765,6 +1035,8 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     ['3. Courbez', 'Tirez le petit rond blanc au milieu d’une flèche pour faire une course courbe (double-clic = ligne droite).'],
     ['4. Passez le ballon', 'Glissez le ballon sur un joueur ou double-cliquez le receveur. La passe s’anime toute seule.'],
     ['Lire un schéma', 'Trait plein = course · zigzag = dribble (automatique quand le joueur garde la balle) · pointillés jaunes = passe · orange = tir · barre ⊥ = écran.'],
+    ['Tracés', 'Flèche, ligne, zone, rectangle, cercle, texte : choisissez la couleur et les étapes où ils apparaissent (ex. zone rouge à attaquer).'],
+    ['Orientation', 'Le chevron du jeton montre où regarde le joueur. Automatique, ou réglé à la molette / dans le panneau du joueur.'],
     ['5. Vérifiez', '▶ (ou Espace) lit l’étape en cours. « Présenter » montre la combinaison en grand.'],
   ];
   return (

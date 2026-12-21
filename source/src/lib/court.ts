@@ -11,6 +11,8 @@ const nine = Math.sqrt(81 - 8.5 * 8.5); // intersection de l'arc des 9 m avec la
 export const PATHS = {
   sixMeters: `M2.5 0 A6 6 0 0 0 ${GOAL_L} 6 L${GOAL_R} 6 A6 6 0 0 0 17.5 0 Z`,
   nineMeters: `M0 ${nine} A9 9 0 0 0 ${GOAL_L} 9 L${GOAL_R} 9 A9 9 0 0 0 20 ${nine}`,
+  /** zone 0-9 m (coins compris) : peinte en rouge, la zone des 6 m repasse par-dessus */
+  nineArea: `M0 0 L0 ${nine} A9 9 0 0 0 ${GOAL_L} 9 L${GOAL_R} 9 A9 9 0 0 0 20 ${nine} L20 0 Z`,
   sevenMeters: 'M9.5 7 L10.5 7',
   fourMeters: 'M9.925 4 L10.075 4',
   centerArc: 'M7 20 A3 3 0 0 1 13 20',
@@ -21,13 +23,13 @@ export const TOKEN_R = 0.55;
 
 export const TEAM_COLORS: Record<string, string> = {
   A: '#2563eb',
-  B: '#dc2626',
+  B: '#6d4aff',
   N: '#f59e0b',
 };
 
 export const GK_COLORS: Record<string, string> = {
   A: '#0f766e',
-  B: '#9333ea',
+  B: '#16a34a',
   N: '#f59e0b',
 };
 
