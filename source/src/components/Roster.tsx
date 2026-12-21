@@ -25,6 +25,7 @@ export function Roster() {
   const roster = usePlaybook((s) => s.settings.roster);
   const upsert = usePlaybook((s) => s.upsertPlayer);
   const remove = usePlaybook((s) => s.removePlayer);
+  const clubRoster = usePlaybook((s) => s.club.roster).filter((c) => !roster.some((r) => r.id === c.id));
   const [draft, setDraft] = useState<RosterPlayer>(empty);
   const editing = roster.some((r) => r.id === draft.id);
 
@@ -129,6 +130,20 @@ export function Roster() {
                 </li>
               ))}
             </ul>
+          )}
+          {clubRoster.length > 0 && (
+            <div className="mt-6">
+              <h2 className="mb-2 text-sm font-extrabold text-emerald-700">Effectif publié par le club ({clubRoster.length})</h2>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {clubRoster.map((r) => (
+                  <li key={r.id} className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 font-black text-white">{r.number || '–'}</span>
+                    <span className="font-bold">{r.name}</span>
+                    <span className="ml-auto text-[11px] font-bold text-emerald-700">{r.positions.join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
       </main>

@@ -24,8 +24,19 @@ interface Settings {
   showNames: boolean;
 }
 
+/** Playbook officiel publié sur le site (club/playbook.json), en lecture seule. */
+export interface ClubData {
+  plays: Play[];
+  roster: RosterPlayer[];
+  publishedAt?: number;
+}
+
 interface State {
   plays: Play[];
+  club: ClubData;
+  setClub: (c: ClubData) => void;
+  /** copie modifiable d'une combinaison du club (même identifiant : la copie locale prend le dessus) */
+  adoptClubPlay: (id: string) => boolean;
   settings: Settings;
   /** incrémenté à chaque modification de l'historique (pour rafraîchir les boutons annuler/rétablir) */
   historyTick: number;
@@ -48,6 +59,14 @@ export const usePlaybook = create<State>()(
   persist(
     (set, get) => ({
       plays: samplePlays(),
+      club: { plays: [], roster: [] },
+      setClub: (club) => set({ club }),
+      adoptClubPlay: (id) => {
+        const src = get().club.plays.find((p) => p.id === id);
+        if (!src || get().plays.some((p) => p.id === id)) return false;
+        set((s) => ({ plays: [{ ...structuredClone(src), updatedAt: Date.now() }, ...s.plays] }));
+        return true;
+      },
       settings: { clubName: 'HBC Bons-en-Chablais', subtitle: 'Playbook • Saison 2026-2027', roster: [], labelMode: 'poste', showNames: true },
       historyTick: 0,
 
@@ -110,13 +129,13 @@ export const usePlaybook = create<State>()(
       deletePlay: (id) => set((s) => ({ plays: s.plays.filter((p) => p.id !== id) })),
 
       duplicatePlay: (id) => {
-        const src = get().plays.find((p) => p.id === id);
+        const src = get().plays.find((p) => p.id === id) ?? get().club.plays.find((p) => p.id === id);
         if (!src) return null;
         const copy: Play = { ...structuredClone(src), id: uid(), title: `${src.title} (copie)`, createdAt: Date.now(), updatedAt: Date.now() };
         set((s) => {
           const i = s.plays.findIndex((p) => p.id === id);
           const plays = s.plays.slice();
-          plays.splice(i + 1, 0, copy);
+          plays.splice(i < 0 ? 0 : i + 1, 0, copy);
           return { plays };
         });
         return copy.id;
@@ -151,7 +170,7 @@ export const usePlaybook = create<State>()(
     {
       name: 'playbook-handball',
       version: 2,
-      partialize: (s) => ({ plays: s.plays, settings: s.settings }),
+      partialize: (s) => ({ plays: s.plays, settings: s.settings, club: s.club }),
       // anciennes sauvegardes : on complète les réglages manquants
       migrate: (state) => {
         const st = state as { plays: Play[]; settings: Partial<Settings> };

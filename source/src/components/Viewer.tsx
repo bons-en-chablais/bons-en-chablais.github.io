@@ -10,9 +10,10 @@ import { Icon } from './Icon';
 import { navigate } from '../App';
 import { useTokenDisplay } from '../lib/useDisplay';
 import { defaultPhase, phaseLabel } from '../lib/tactics';
+import { useCatalog } from '../lib/club';
 
 export function Viewer({ id }: { id: string }) {
-  const play = usePlaybook((s) => s.plays.find((p) => p.id === id));
+  const play = useCatalog().find(id);
   if (!play)
     return (
       <div className="p-10 text-center">

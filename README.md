@@ -38,6 +38,16 @@ npm run preview  # tester la version de production (PWA incluse)
 - **Mode match** (`#/match`) : les combinaisons étoilées ★ en grosses tuiles avec leur nom de code, pour le banc.
 - **Fiche imprimable / PDF** (`#/fiche/:id`, `#/fiche/match`) : une vignette par étape avec consignes, légende et attribution des joueurs, sur fond clair.
 
+## Playbook officiel du club (visible par tous)
+
+Les combinaisons créées ou importées restent dans le navigateur de chaque appareil. Pour que **toute l'équipe** voie les mêmes combinaisons :
+
+1. L'entraîneur clique sur **Publier pour le club**, coche les combinaisons à publier (et, s'il le veut, l'effectif), puis télécharge `playbook.json`.
+2. **Ouvrir la page d'envoi GitHub** (connecté avec le compte du club), glisser le fichier, puis **Commit changes**. Le fichier est rangé dans `club/playbook.json`.
+3. En 1 à 2 minutes, tous ceux qui ouvrent le site voient ces combinaisons avec le badge **CLUB** (filtre « Club »). Elles restent disponibles hors ligne.
+
+Une combinaison du club est en lecture seule : « Modifier » crée une copie sur l'appareil (badge « CLUB · MA COPIE »). Supprimer cette copie fait réapparaître la version du club. Pour diffuser une modification, il faut republier.
+
 ## Défense automatique
 
 Le bouton **Défense auto** fait réagir les défenseurs au ballon : glissement du bloc, sortie sur le porteur, aide intérieure, prise du pivot, avancé qui suit le ballon, gardien bien placé. Ils réagissent avec environ 0,3 s de retard, comme de vrais joueurs.

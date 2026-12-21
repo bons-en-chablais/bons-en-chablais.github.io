@@ -6,10 +6,11 @@ import { useTokenDisplay } from '../lib/useDisplay';
 import { Stage, tokenColor } from './Stage';
 import { Icon } from './Icon';
 import { navigate } from '../App';
+import { useCatalog, useRoster } from '../lib/club';
 
 /** Fiche imprimable (ou PDF via « Imprimer → Enregistrer en PDF ») : une vignette par étape + consignes. */
 export function PrintSheet({ id }: { id: string }) {
-  const plays = usePlaybook((s) => s.plays);
+  const plays = useCatalog().plays;
   const club = usePlaybook((s) => s.settings.clubName);
   const list = id === 'match' ? plays.filter((p) => p.inMatch) : id === 'tout' ? plays : plays.filter((p) => p.id === id);
 
@@ -38,7 +39,7 @@ export function PrintSheet({ id }: { id: string }) {
 
 function Sheet({ play, club }: { play: Play; club: string }) {
   const display = useTokenDisplay(play);
-  const roster = usePlaybook((s) => s.settings.roster);
+  const roster = useRoster();
   const assigned = play.tokens
     .map((t) => ({ t, r: roster.find((r) => r.id === play.assignments?.[t.id]) }))
     .filter((x): x is { t: (typeof play.tokens)[number]; r: (typeof roster)[number] } => !!x.r);

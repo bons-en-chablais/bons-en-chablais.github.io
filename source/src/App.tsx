@@ -7,6 +7,7 @@ import { Toaster } from './components/Toast';
 import { Roster } from './components/Roster';
 import { MatchMode } from './components/MatchMode';
 import { PrintSheet } from './components/PrintSheet';
+import { loadClubPlaybook } from './lib/club';
 
 type Route = { name: 'gallery' } | { name: 'roster' } | { name: 'match' } | { name: 'print'; id: string } | { name: 'view'; id: string } | { name: 'edit'; id: string } | { name: 'shared'; data: string };
 
@@ -27,6 +28,12 @@ export const navigate = (path: string) => {
 
 export function App() {
   const [route, setRoute] = useState(parse);
+  useEffect(() => {
+    loadClubPlaybook();
+    const onVisible = () => document.visibilityState === 'visible' && loadClubPlaybook();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
   useEffect(() => {
     const on = () => {
       setRoute(parse());

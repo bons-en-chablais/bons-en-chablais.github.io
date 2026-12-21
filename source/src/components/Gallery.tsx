@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import type { Category, Phase, Play } from '../types';
 import { PHASES, defaultPhase, phaseLabel } from '../lib/tactics';
 import { useTokenDisplay } from '../lib/useDisplay';
+import { useCatalog, useRoster } from '../lib/club';
+import { PublishDialog } from './PublishDialog';
 import { usePlaybook } from '../store';
 import { usePlayer } from '../lib/usePlayer';
 import { computeFrame, totalDuration } from '../lib/engine';
@@ -12,16 +14,18 @@ import { NewPlayDialog } from './NewPlayDialog';
 import { toast } from './Toast';
 import { navigate } from '../App';
 
-type Filter = 'tout' | Category;
+type Filter = 'tout' | Category | 'club';
 
 export function Gallery() {
-  const plays = usePlaybook((s) => s.plays);
+  const { plays, clubIds, clubOnly } = useCatalog();
+  const ownPlays = usePlaybook((s) => s.plays);
+  const [publishing, setPublishing] = useState(false);
   const settings = usePlaybook((s) => s.settings);
   const setSettings = usePlaybook((s) => s.setSettings);
   const importPlays = usePlaybook((s) => s.importPlays);
   const [filter, setFilter] = useState<Filter>('tout');
   const [phase, setPhase] = useState<Phase | null>(null);
-  const roster = usePlaybook((s) => s.settings.roster);
+  const roster = useRoster();
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [editingHeader, setEditingHeader] = useState(false);
@@ -31,13 +35,13 @@ export function Gallery() {
     const n = q.trim().toLowerCase();
     return plays.filter(
       (p) =>
-        (filter === 'tout' || p.category === filter) &&
+        (filter === 'tout' || (filter === 'club' ? clubIds.has(p.id) : p.category === filter)) &&
         (!phase || (p.phase ?? defaultPhase(p.category)) === phase) &&
         (!n || `${p.title} ${p.description} ${p.code ?? ''} ${p.force ?? ''}`.toLowerCase().includes(n)),
     );
-  }, [plays, filter, q, phase]);
+  }, [plays, filter, q, phase, clubIds]);
 
-  const phases = PHASES.filter((ph) => (filter === 'tout' || ph.category === filter) && plays.some((p) => (p.phase ?? defaultPhase(p.category)) === ph.id));
+  const phases = PHASES.filter((ph) => (filter === 'tout' || filter === 'club' || ph.category === filter) && plays.some((p) => (p.phase ?? defaultPhase(p.category)) === ph.id));
   const matchCount = plays.filter((p) => p.inMatch).length;
 
   const onImport = async (f: File | undefined) => {
@@ -85,9 +89,9 @@ export function Gallery() {
       <main className="mx-auto -mt-4 max-w-6xl px-4 pb-16 sm:px-5">
         <div className="flex flex-col items-center gap-4">
           <div className="flex gap-2 rounded-full">
-            {(['tout', 'attaque', 'defense'] as Filter[]).map((f) => (
+            {(['tout', 'attaque', 'defense', ...(clubIds.size ? ['club'] : [])] as Filter[]).map((f) => (
               <button key={f} onClick={() => (setFilter(f), setPhase(null))} className={`chip ${filter === f ? 'bg-brand-600 text-white shadow-lg shadow-brand-600/30' : 'bg-white text-slate-800 shadow-sm hover:bg-slate-50'}`}>
-                {f === 'tout' ? 'Tout' : f === 'attaque' ? 'Attaque' : 'Défense'}
+                {f === 'tout' ? 'Tout' : f === 'attaque' ? 'Attaque' : f === 'defense' ? 'Défense' : `Club (${clubIds.size})`}
               </button>
             ))}
           </div>
@@ -115,8 +119,11 @@ export function Gallery() {
             <button className="btn-soft" onClick={() => fileRef.current?.click()} title="Importer un fichier .json">
               <Icon name="upload" className="h-4 w-4" /> Importer
             </button>
-            <button className="btn-soft" onClick={() => exportJson(plays, 'playbook-complet.json')} title="Sauvegarder tout le playbook">
+            <button className="btn-soft" onClick={() => exportJson(ownPlays, 'playbook-complet.json')} title="Sauvegarder mes combinaisons">
               <Icon name="download" className="h-4 w-4" /> Tout exporter
+            </button>
+            <button className="btn bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setPublishing(true)} title="Publier le playbook officiel, visible par tout le club">
+              <Icon name="share" className="h-4 w-4" /> Publier pour le club
             </button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => (onImport(e.target.files?.[0]), (e.target.value = ''))} />
           </div>
@@ -132,20 +139,23 @@ export function Gallery() {
         ) : (
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((p) => (
-              <PlayCard key={p.id} play={p} />
+              <PlayCard key={p.id} play={p} club={clubOnly.has(p.id) ? 'club' : clubIds.has(p.id) ? 'copie' : undefined} />
             ))}
           </div>
         )}
       </main>
 
-      <footer className="pb-8 text-center text-xs text-slate-400">Vos combinaisons sont enregistrées automatiquement sur cet appareil.</footer>
+      <footer className="pb-8 text-center text-xs text-slate-400">
+        Les combinaisons <b>Club</b> sont publiées pour toute l’équipe ; les vôtres sont enregistrées sur cet appareil.
+      </footer>
+      {publishing && <PublishDialog onClose={() => setPublishing(false)} />}
 
-      {creating && <NewPlayDialog defaultCategory={filter === 'tout' ? 'attaque' : filter} onClose={() => setCreating(false)} />}
+      {creating && <NewPlayDialog defaultCategory={filter === 'defense' ? 'defense' : 'attaque'} onClose={() => setCreating(false)} />}
     </div>
   );
 }
 
-function PlayCard({ play }: { play: Play }) {
+function PlayCard({ play, club }: { play: Play; club?: 'club' | 'copie' }) {
   const player = usePlayer(play, { loop: true, loopPause: 0.6 });
   const update = usePlaybook((s) => s.updatePlay);
   const display = useTokenDisplay(play, { showNames: false });
@@ -164,6 +174,14 @@ function PlayCard({ play }: { play: Play }) {
         aria-label={`Voir ${play.title}`}
       >
         <Stage play={play} frame={frame} showArrows={false} display={display} className="absolute inset-x-0 -top-[6%] w-full" />
+        {club && (
+          <span
+            className="absolute right-3 top-3 rounded-lg bg-emerald-500 px-2 py-1 text-[11px] font-black tracking-wide text-white shadow"
+            title={club === 'club' ? 'Publiée par le club pour toute l’équipe' : 'Votre copie modifiée d’une combinaison du club'}
+          >
+            {club === 'club' ? 'CLUB' : 'CLUB · MA COPIE'}
+          </span>
+        )}
         {play.code && <span className="absolute left-3 top-3 rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-black tracking-wide text-amber-950 shadow">{play.code}</span>}
         <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
           <Icon name={player.playing ? 'pause' : 'play'} className="h-3 w-3" />
@@ -176,6 +194,9 @@ function PlayCard({ play }: { play: Play }) {
             {phaseLabel(play.phase) ?? (play.category === 'attaque' ? 'Attaque' : 'Défense')}
           </span>
           {play.force && play.force !== '6c6' && <span className="rounded-md bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700">{play.force.replace('c', ' c ')}</span>}
+          {club === 'club' ? (
+            play.inMatch && <Icon name="star" className="ml-auto h-5 w-5 text-amber-500" filled />
+          ) : (
           <button
             className={`ml-auto rounded-full p-1.5 transition ${play.inMatch ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'}`}
             title={play.inMatch ? 'Retirer du programme du match' : 'Ajouter au programme du match'}
@@ -183,6 +204,7 @@ function PlayCard({ play }: { play: Play }) {
           >
             <Icon name="star" className="h-5 w-5" filled={play.inMatch} />
           </button>
+          )}
         </div>
         <h2 className="mt-3 text-xl font-extrabold">{play.title}</h2>
         <p className="mt-1.5 line-clamp-3 flex-1 text-sm leading-relaxed text-slate-500">{play.description || <em>Pas de description</em>}</p>
@@ -202,13 +224,18 @@ function PlayCard({ play }: { play: Play }) {
           <button className="btn-icon" title="Exporter (.json)" onClick={() => exportJson([play], `${slug(play.title)}.json`)}>
             <Icon name="download" className="h-4 w-4" />
           </button>
-          <button
-            className="btn-icon hover:bg-red-50 hover:text-red-600"
-            title="Supprimer"
-            onClick={() => confirm(`Supprimer « ${play.title} » ? Cette action est définitive.`) && (remove(play.id), toast('Combinaison supprimée'))}
-          >
-            <Icon name="trash" className="h-4 w-4" />
-          </button>
+          {club !== 'club' && (
+            <button
+              className="btn-icon hover:bg-red-50 hover:text-red-600"
+              title={club === 'copie' ? 'Supprimer ma copie (la version du club réapparaît)' : 'Supprimer'}
+              onClick={() =>
+                confirm(club === 'copie' ? `Supprimer votre copie de « ${play.title} » ? La version publiée par le club réapparaîtra.` : `Supprimer « ${play.title} » ? Cette action est définitive.`) &&
+                (remove(play.id), toast('Combinaison supprimée'))
+              }
+            >
+              <Icon name="trash" className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
     </article>

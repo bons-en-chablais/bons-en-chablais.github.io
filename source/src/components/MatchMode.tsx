@@ -3,13 +3,14 @@ import { usePlaybook } from '../store';
 import { defaultPhase, phaseLabel } from '../lib/tactics';
 import { Icon } from './Icon';
 import { navigate } from '../App';
+import { useCatalog } from '../lib/club';
 
 /**
  * Mode match : écran sombre et gros boutons pour le banc de touche.
  * Seules les combinaisons « au programme » apparaissent, avec leur nom de code bien visible.
  */
 export function MatchMode() {
-  const plays = usePlaybook((s) => s.plays);
+  const { plays, clubOnly } = useCatalog();
   const update = usePlaybook((s) => s.updatePlay);
   const selected = plays.filter((p) => p.inMatch);
   const groups: [string, Play[]][] = [
@@ -40,7 +41,7 @@ export function MatchMode() {
             <p className="text-lg font-bold text-white">Aucune combinaison au programme.</p>
             <p className="mt-1">Choisissez celles du prochain match (★) :</p>
             <ul className="mx-auto mt-6 max-w-md space-y-2 text-left">
-              {plays.map((p) => (
+              {plays.filter((p) => !clubOnly.has(p.id)).map((p) => (
                 <li key={p.id}>
                   <button className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-3 hover:bg-white/10" onClick={() => update(p.id, (d) => void (d.inMatch = true))}>
                     <Icon name="star" className="h-5 w-5 text-amber-400" />

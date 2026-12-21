@@ -6,6 +6,7 @@ import { EASING_LABELS, PASS_LABELS, cloneStep, computeFrame, isPass, same, step
 import { AI_LEVELS } from '../lib/defense';
 import { FORCES, PHASES, autoAssign, defaultPhase } from '../lib/tactics';
 import { useTokenDisplay } from '../lib/useDisplay';
+import { useRoster } from '../lib/club';
 import { uid } from '../lib/templates';
 import { COURT_W } from '../lib/court';
 import { Stage, tokenColor, type StageEditApi } from './Stage';
@@ -21,6 +22,26 @@ const sameBall = (a: BallState, b: BallState) => a.holder === b.holder && (a.hol
 
 export function Editor({ id }: { id: string }) {
   const play = usePlaybook((s) => s.plays.find((p) => p.id === id));
+  const clubPlay = usePlaybook((s) => s.club.plays.find((p) => p.id === id));
+  const adopt = usePlaybook((s) => s.adoptClubPlay);
+  if (!play && clubPlay)
+    return (
+      <div className="mx-auto max-w-md p-10 text-center">
+        <span className="rounded-md bg-emerald-100 px-2 py-1 text-xs font-black text-emerald-700">PLAYBOOK DU CLUB</span>
+        <h1 className="mt-3 text-xl font-extrabold">{clubPlay.title}</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Cette combinaison est publiée par le club. Pour la modifier, créez-en une copie sur cet appareil. Les autres ne verront vos changements que lorsqu’ils seront republiés pour le club.
+        </p>
+        <div className="mt-5 flex justify-center gap-2">
+          <button className="btn-ghost" onClick={() => history.back()}>
+            Annuler
+          </button>
+          <button className="btn-primary" onClick={() => adopt(id)}>
+            <Icon name="edit" className="h-4 w-4" /> Créer ma copie modifiable
+          </button>
+        </div>
+      </div>
+    );
   if (!play)
     return (
       <div className="p-10 text-center">
@@ -48,7 +69,7 @@ function EditorInner({ play }: { play: Play }) {
   const [help, setHelp] = useState(() => !localStorage.getItem('pb-help-seen'));
   const player = usePlayer(play);
   const previewing = player.playing;
-  const roster = usePlaybook((s) => s.settings.roster);
+  const roster = useRoster();
   const display = useTokenDisplay(play);
 
   const stepIdx = Math.min(k, play.steps.length - 1);
