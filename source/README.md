@@ -38,6 +38,8 @@ Les combinaisons créées ou importées restent dans le navigateur de chaque app
 
 Une combinaison du club est en lecture seule : « Modifier » crée une copie sur l'appareil (badge « CLUB · MA COPIE »). Supprimer cette copie fait réapparaître la version du club. Pour diffuser une modification, il faut republier.
 
+**Publication directe** : dans « Publier », collez une clé d'accès GitHub limitée au dépôt (permission *Contents : Read and write*), puis « Publier maintenant ». La clé reste dans le navigateur de l'appareil, jamais dans les sauvegardes. Sans clé, on peut toujours télécharger `playbook.json` et le déposer à la main.
+
 ## Cahier des fondamentaux (`#/cahier`)
 
 Le cahier du coach (CA_fondamentaux1) est intégré et public :

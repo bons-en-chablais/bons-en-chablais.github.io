@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { usePlaybook } from '../store';
-import { CLUB_FILE, CLUB_UPLOAD_URL, useCatalog } from '../lib/club';
+import { CLUB_FILE, CLUB_UPLOAD_URL, TOKEN_URL, getToken, loadClubPlaybook, publishToGitHub, setToken, useCatalog } from '../lib/club';
 import { downloadBlob } from '../lib/share';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
@@ -27,13 +27,38 @@ export function PublishDialog({ onClose }: { onClose: () => void }) {
       return n;
     });
 
-  const download = () => {
+  const [token, setTokenState] = useState(getToken);
+  const [remember, setRemember] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const build = () => {
     const list = plays.filter((p) => picked.has(p.id));
     const byId = new Map([...clubRoster, ...roster].map((r) => [r.id, r]));
     const data = { format: 'playbook-handball', version: 1, publishedAt: Date.now(), plays: list, roster: withRoster ? [...byId.values()] : [] };
-    downloadBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), 'playbook.json');
+    return JSON.stringify(data);
+  };
+
+  const download = () => {
+    downloadBlob(new Blob([build()], { type: 'application/json' }), 'playbook.json');
     setDone(true);
     toast('playbook.json téléchargé');
+  };
+
+  const publish = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await publishToGitHub(token, build());
+      setToken(remember ? token.trim() : '');
+      setSent(true);
+      toast('Playbook publié : en ligne pour tout le club dans 1 à 2 minutes');
+      setTimeout(loadClubPlaybook, 90_000);
+    } catch (e) {
+      setError(e instanceof TypeError ? 'Pas de connexion à GitHub.' : (e as Error).message);
+    }
+    setBusy(false);
   };
 
   return (
@@ -70,13 +95,41 @@ export function PublishDialog({ onClose }: { onClose: () => void }) {
             <span className="block text-xs text-amber-700">Attention : le site est public, les prénoms seront visibles par n’importe qui.</span>
           </span>
         </label>
-        <button className="btn-primary mt-3 w-full" disabled={!picked.size} onClick={download}>
-          <Icon name="download" className="h-4 w-4" /> Télécharger playbook.json
+      </div>
+
+      <div className="mt-5 space-y-2 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+        <span className="label text-emerald-900">2. Publier directement</span>
+        <input type="password" autoComplete="off" className="input" placeholder="Clé d’accès GitHub (github_pat_…)" value={token} onChange={(e) => setTokenState(e.target.value)} />
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Garder la clé sur cet appareil
+        </label>
+        <button className="btn-primary w-full" disabled={!picked.size || token.trim().length < 20 || busy} onClick={publish}>
+          <Icon name="upload" className="h-4 w-4" /> {busy ? 'Envoi…' : 'Publier maintenant'}
         </button>
+        {error && <p className="rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-700">{error}</p>}
+        {sent && <p className="rounded-lg bg-white p-2 text-sm font-semibold text-emerald-700">✓ Envoyé. Le site se met à jour dans 1 à 2 minutes.</p>}
+        <details className="text-xs text-slate-600">
+          <summary className="cursor-pointer font-bold text-emerald-800">Où trouver la clé (une seule fois)</summary>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-5">
+            <li>
+              Ouvrez{' '}
+              <a className="font-bold text-brand-600 underline" href={TOKEN_URL} target="_blank" rel="noreferrer">
+                la page de création de clé GitHub
+              </a>{' '}
+              avec le compte du club.
+            </li>
+            <li>Durée : 1 an. Accès : <b>Only select repositories</b> → bons-en-chablais.github.io.</li>
+            <li>Permissions → Repository : <b>Contents = Read and write</b>. Rien d’autre.</li>
+            <li>Créez la clé, copiez-la ici. Ne la partagez avec personne : elle donne le droit de modifier le site.</li>
+          </ol>
+        </details>
       </div>
 
       <div className={`mt-5 space-y-2 text-sm ${done ? '' : 'opacity-60'}`}>
-        <span className="label">2. Le déposer sur GitHub</span>
+        <span className="label">Sans clé : télécharger puis déposer à la main</span>
+        <button className="btn-soft w-full" disabled={!picked.size} onClick={download}>
+          <Icon name="download" className="h-4 w-4" /> Télécharger playbook.json
+        </button>
         <a className="btn w-full bg-slate-900 text-white hover:bg-slate-700" href={CLUB_UPLOAD_URL} target="_blank" rel="noreferrer">
           <Icon name="upload" className="h-4 w-4" /> Ouvrir la page d’envoi GitHub
         </a>
