@@ -871,7 +871,7 @@ function TokenPanel(props: {
         <div>
           <label className="label">Orientation du corps {props.stepLabel}</label>
           <div className="flex items-center gap-3">
-            <div className="grid grid-cols-3 gap-0.5">
+            <div className="grid shrink-0 grid-cols-3 gap-0.5">
               {[-135, -90, -45, 180, null, 0, 135, 90, 45].map((deg, i) =>
                 deg === null ? (
                   <button
@@ -896,7 +896,7 @@ function TokenPanel(props: {
                 ),
               )}
             </div>
-            <p className="text-[11px] leading-snug text-slate-500">
+            <p className="min-w-0 text-[11px] leading-snug text-slate-500">
               Auto : les défenseurs regardent le ballon, le porteur le but, le pivot se place dos à la zone côté ballon. <b>Molette</b> sur le terrain pour tourner (Maj = fin).
             </p>
           </div>
