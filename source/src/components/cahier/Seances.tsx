@@ -4,7 +4,7 @@ import type { Seance, TypeBloc } from '../../content/types';
 import { fichePlay } from '../../content/fichePlays';
 import { navigate } from '../../App';
 import { Icon } from '../Icon';
-import { CahierShell, MiniPlayer, PartHero, Rich } from './ui';
+import { CahierShell, MiniPlayer, PartHero, Rich, Thumb } from './ui';
 import { FicheLinks } from './Planning';
 
 export const BLOC_INFO: Record<TypeBloc, { nom: string; color: string }> = {
@@ -139,7 +139,12 @@ export function SeancePage({ n }: { n: number }) {
               </div>
               {play && (
                 <div className="w-full p-3 md:w-56">
-                  <MiniPlayer play={play} showNote={false} autoplay={false} />
+                  <div className="print:hidden">
+                    <MiniPlayer play={play} showNote={false} autoplay={false} />
+                  </div>
+                  <div className="hidden aspect-square w-40 overflow-hidden rounded-lg bg-slate-900 print:block">
+                    <Thumb play={play} step={Math.min(2, play.steps.length - 1)} />
+                  </div>
                 </div>
               )}
             </li>

@@ -8,6 +8,10 @@ import { usePlaybook } from '../../store';
 import { uid } from '../../lib/templates';
 import { navigate } from '../../App';
 import { Icon } from '../Icon';
+import type { Play } from '../../types';
+import { recordVideo } from '../../lib/video';
+import { downloadBlob, slug } from '../../lib/share';
+import { useTokenDisplay } from '../../lib/useDisplay';
 import { toast } from '../Toast';
 import { Bullets, CahierShell, Card, FamilyBadge, IntentChip, MiniPlayer, PartHero, Rich, Thumb, splitList } from './ui';
 
@@ -221,6 +225,7 @@ export function FichePage({ n }: { n: number }) {
           <button className="btn-soft" onClick={() => window.print()} title="Imprimer la fiche">
             <Icon name="print" className="h-4 w-4" />
           </button>
+          {play && <VideoButton play={play} name={`fiche-${n}-${f.titre}`} />}
           {play && (
             <button className="btn-soft" onClick={copy}>
               <Icon name="copy" className="h-4 w-4" /> <span className="hidden sm:inline">Copier dans mon playbook</span>
@@ -230,7 +235,21 @@ export function FichePage({ n }: { n: number }) {
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-        <div className="lg:sticky lg:top-20 lg:self-start">{play && <MiniPlayer play={play} />}</div>
+        <div className="lg:sticky lg:top-20 lg:self-start print:hidden">{play && <MiniPlayer play={play} />}</div>
+        {play && (
+          <div className="hidden break-inside-avoid grid-cols-3 gap-2 print:grid">
+            {play.steps.slice(1).map((s, i) => (
+              <figure key={s.id}>
+                <div className="aspect-square overflow-hidden rounded-lg bg-slate-900">
+                  <Thumb play={play} step={i + 1} />
+                </div>
+                <figcaption className="mt-1 text-[10px] leading-tight text-slate-600">
+                  <b>{i + 1}.</b> {s.note}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
         <div className="space-y-4">
           <div className="rounded-2xl p-5 text-white shadow-sm" style={{ background: color }}>
             <div className="text-xs font-black uppercase tracking-widest text-white/75">Objectif</div>
@@ -295,6 +314,29 @@ export function FichePage({ n }: { n: number }) {
         )}
       </nav>
     </CahierShell>
+  );
+}
+
+/** Enregistre l'animation en vidéo (MP4/WebM) pour l'envoyer à l'équipe. */
+function VideoButton({ play, name }: { play: Play; name: string }) {
+  const [pct, setPct] = useState<number | null>(null);
+  const display = useTokenDisplay(play);
+  const go = async () => {
+    setPct(0);
+    try {
+      const { blob, ext } = await recordVideo(play, setPct, 1080, display, true);
+      downloadBlob(blob, `${slug(name)}.${ext}`);
+      toast(`Vidéo ${ext.toUpperCase()} téléchargée`);
+    } catch {
+      toast("L'export vidéo n'est pas supporté par ce navigateur");
+    }
+    setPct(null);
+  };
+  return (
+    <button className="btn-soft" onClick={go} disabled={pct !== null} title="Télécharger l'animation en vidéo">
+      <Icon name="video" className="h-4 w-4" />
+      <span className="hidden sm:inline">{pct === null ? 'Vidéo' : `${Math.round(pct * 100)} %`}</span>
+    </button>
   );
 }
 

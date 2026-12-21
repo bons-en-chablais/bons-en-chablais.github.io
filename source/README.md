@@ -51,6 +51,13 @@ Le cahier du coach (CA_fondamentaux1) est intégré et public :
 
 Le contenu est dans `src/content/` (`cahier.ts`, `fiches.ts`, `fichePlays.ts` pour les animations).
 
+## Recherche, impression, vidéo, hors ligne
+
+- **Recherche** : touche `/` ou `Ctrl+K` dans le cahier (intentions, fiches, séances, systèmes, tests, glossaire).
+- **Impression / PDF** : bouton imprimante sur chaque fiche (schéma en étapes), séance, grille et suivi.
+- **Vidéo** : bouton « Vidéo » sur chaque fiche (MP4/WebM avec intentions et tracés), pour WhatsApp.
+- **Hors ligne** : le cahier, les 15 fiches animées et le suivi fonctionnent sans réseau une fois l'app ouverte une fois (PWA).
+
 ## Suivi des joueurs (`#/suivi`)
 
 Pour l'entraîneur : **appel** à chaque entraînement (ou depuis une séance, bouton « Faire l'appel »), assiduité sur la saison, **grille d'observation** à 4 niveaux par joueur avec évolution, **tableau de tests** et notes. Les données restent dans le navigateur de l'appareil (rien n'est publié) : bouton **Sauvegarder / Restaurer** pour les déplacer ou les protéger. L'effectif se gère dans « Mon équipe ».

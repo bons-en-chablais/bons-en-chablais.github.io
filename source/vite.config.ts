@@ -32,6 +32,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // le playbook du club : réseau d'abord, dernière version connue hors ligne
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.endsWith('/club/playbook.json'),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'club-playbook', networkTimeoutSeconds: 4, expiration: { maxEntries: 2 } },
+          },
+        ],
       },
     }),
   ],

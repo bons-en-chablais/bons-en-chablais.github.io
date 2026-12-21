@@ -1,6 +1,7 @@
 import type { Frame, Play } from '../types';
 import { COURT_H, COURT_W, PATHS, TOKEN_R, VIEW } from './court';
-import { computeFrame, stepFrame, totalDuration } from './engine';
+import { computeFrame, frameIntents, stepFrame, totalDuration } from './engine';
+import { INTENT_META, intentColor } from './intentions';
 import { tokenColor } from '../components/Stage';
 import type { TokenDisplay } from './tactics';
 import { drawingOpacity, drawingPath, isFilled } from './drawings';
@@ -10,7 +11,7 @@ const NOSE = new Path2D(`M${TOKEN_R - 0.08} -0.34 L${TOKEN_R + 0.3} 0 L${TOKEN_R
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** Dessine une frame sur un canvas (utilisé pour l'export vidéo / image). */
-export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay, still = false) {
+export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay, still = false, showIntents = false) {
   const s = size / VIEW.w;
   ctx.save();
   ctx.fillStyle = '#0b1e3f';
@@ -24,8 +25,16 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
     const note = play.steps[frame.t < 0.02 && frame.stepIndex > 0 ? frame.stepIndex - 1 : frame.stepIndex]?.note;
     if (note) {
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = `500 ${header * 0.24}px ${FONT}`;
-      ctx.fillText(note, header * 0.35, header * 0.78);
+      // la consigne rétrécit pour tenir sur une ligne
+      let fs = header * 0.24;
+      ctx.font = `500 ${fs}px ${FONT}`;
+      const maxW = size - header * 0.7;
+      const w = ctx.measureText(note).width;
+      if (w > maxW) {
+        fs = Math.max(header * 0.16, (fs * maxW) / w);
+        ctx.font = `500 ${fs}px ${FONT}`;
+      }
+      ctx.fillText(note, header * 0.35, header * 0.78, maxW);
     }
   }
 
@@ -162,6 +171,31 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
     ctx.restore();
   }
 
+  if (showIntents) {
+    const intents = frameIntents(play, frame);
+    for (const [id, it] of Object.entries(intents ?? {})) {
+      const p = frame.positions[id];
+      if (!p) continue;
+      const label = INTENT_META[it].court;
+      const w = label.length * 0.24 + 0.5;
+      ctx.save();
+      ctx.translate(p.x, p.y - TOKEN_R - 0.48);
+      ctx.fillStyle = intentColor(it);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 0.05;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -0.3, w, 0.6, 0.3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = `800 0.36px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.02);
+      ctx.restore();
+    }
+  }
+
   if (frame.ball) {
     ctx.save();
     ctx.translate(frame.ball.x, frame.ball.y);
@@ -186,7 +220,7 @@ const pickMime = () =>
   ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? 'video/webm';
 
 /** Enregistre l'animation en vidéo (MP4 si le navigateur le permet, sinon WebM). */
-export async function recordVideo(play: Play, onProgress: (p: number) => void, size = 1080, display?: TokenDisplay): Promise<{ blob: Blob; ext: string }> {
+export async function recordVideo(play: Play, onProgress: (p: number) => void, size = 1080, display?: TokenDisplay, showIntents = false): Promise<{ blob: Blob; ext: string }> {
   const header = Math.round(size * 0.12);
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -201,7 +235,7 @@ export async function recordVideo(play: Play, onProgress: (p: number) => void, s
 
   const total = totalDuration(play);
   const hold = 0.8;
-  drawFrame(ctx, play, stepFrame(play, 0), size, header, display, true);
+  drawFrame(ctx, play, stepFrame(play, 0), size, header, display, true, showIntents);
   rec.start(250);
 
   await new Promise<void>((resolve) => {
@@ -209,7 +243,7 @@ export async function recordVideo(play: Play, onProgress: (p: number) => void, s
     const tick = (now: number) => {
       const el = (now - start) / 1000 - hold;
       const t = Math.min(total, Math.max(0, el));
-      drawFrame(ctx, play, computeFrame(play, t), size, header, display);
+      drawFrame(ctx, play, computeFrame(play, t), size, header, display, false, showIntents);
       onProgress(Math.min(1, (el + hold) / (total + hold * 2)));
       if (el >= total + hold) return resolve();
       requestAnimationFrame(tick);

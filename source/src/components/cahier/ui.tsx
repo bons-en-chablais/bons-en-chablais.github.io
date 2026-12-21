@@ -8,6 +8,7 @@ import { reachedStep } from '../PlaybackBar';
 import { Stage } from '../Stage';
 import { Icon } from '../Icon';
 import { navigate } from '../../App';
+import { search, type Hit } from '../../lib/search';
 
 /* ---------- Texte enrichi : **gras**, *italique* ---------- */
 
@@ -43,10 +44,91 @@ export const PARTS = [
   { path: '/cahier/glossaire', label: 'Glossaire', icon: 'list' },
 ] as const;
 
+const KIND_COLORS: Record<Hit['kind'], string> = {
+  Intention: '#C0392B',
+  Fiche: '#2563eb',
+  'Séance': '#ca8a04',
+  'Système': '#6d4aff',
+  Dispositif: '#6d4aff',
+  Cycle: '#0f766e',
+  Test: '#0f766e',
+  Glossaire: '#475569',
+};
+
+/** Recherche dans tout le cahier : touche « / » ou Ctrl+K. */
+function SearchPalette({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const hits = search(q);
+  const go = (h: Hit) => {
+    onClose();
+    navigate(h.path);
+  };
+  useEffect(() => setSel(0), [q]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-3 pt-[8vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-label="Rechercher dans le cahier">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-4">
+          <Icon name="search" className="h-5 w-5 text-slate-400" />
+          <input
+            autoFocus
+            className="h-12 flex-1 bg-transparent text-base outline-none placeholder:text-slate-400"
+            placeholder="Chercher : harceler, 0-6, glissement, test…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') (e.preventDefault(), setSel((s) => Math.min(s + 1, hits.length - 1)));
+              else if (e.key === 'ArrowUp') (e.preventDefault(), setSel((s) => Math.max(s - 1, 0)));
+              else if (e.key === 'Enter' && hits[sel]) go(hits[sel]);
+            }}
+          />
+          <kbd className="rounded border border-slate-200 px-1.5 text-[11px] font-bold text-slate-400">Échap</kbd>
+        </div>
+        <ul className="max-h-[60vh] overflow-y-auto p-2">
+          {q.trim() === '' && <li className="px-3 py-6 text-center text-sm text-slate-500">Intentions, fiches, séances, systèmes, tests, glossaire…</li>}
+          {q.trim() !== '' && hits.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">Aucun résultat pour « {q} »</li>}
+          {hits.map((h, i) => (
+            <li key={h.kind + h.titre}>
+              <button onMouseEnter={() => setSel(i)} onClick={() => go(h)} className={`flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left ${i === sel ? 'bg-slate-100' : ''}`}>
+                <span className="mt-0.5 w-20 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[10px] font-black uppercase tracking-wide text-white" style={{ background: KIND_COLORS[h.kind] }}>
+                  {h.kind}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-bold text-slate-900">{h.titre}</span>
+                  <span className="line-clamp-1 text-xs text-slate-500">{h.extrait}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export function CahierShell({ active, children }: { active: string; children: ReactNode }) {
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      const typing = /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable;
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   return (
     <div className="min-h-full bg-slate-50">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+      {searching && <SearchPalette onClose={() => setSearching(false)} />}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2">
           <button className="btn-icon" onClick={() => navigate('/')} title="Retour au playbook">
             <Icon name="back" />
@@ -67,9 +149,12 @@ export function CahierShell({ active, children }: { active: string; children: Re
               </button>
             ))}
           </nav>
+          <button className="btn-icon shrink-0" onClick={() => setSearching(true)} title="Rechercher (touche /)">
+            <Icon name="search" />
+          </button>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6 print:max-w-none print:px-[12mm] print:pb-0 print:pt-[10mm]">{children}</main>
     </div>
   );
 }
@@ -113,7 +198,7 @@ export function SectionTitle({ n, children, sub }: { n?: string | number; childr
 
 export function Card({ children, className = '', accent }: { children: ReactNode; className?: string; accent?: string }) {
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 ${className}`}>
+    <div className={`relative overflow-hidden rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 break-inside-avoid ${className}`}>
       {accent && <div className="absolute inset-x-0 top-0 h-1" style={{ background: accent }} />}
       {children}
     </div>
