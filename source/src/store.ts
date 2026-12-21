@@ -31,7 +31,34 @@ export interface ClubData {
   publishedAt?: number;
 }
 
+/** Un entraînement (ou match) avec les présents. */
+export interface Entrainement {
+  id: string;
+  /** AAAA-MM-JJ */
+  date: string;
+  titre: string;
+  /** numéro de séance du cahier, si l'entraînement en suit une */
+  seance?: number;
+  presents: string[];
+}
+/** Une observation datée : niveau 1 à 4 par critère de la grille (0 = non observé). */
+export interface Observation {
+  date: string;
+  niveaux: number[];
+}
+export interface Suivi {
+  trainings: Entrainement[];
+  obs: Record<string, Observation[]>;
+  /** résultats de tests : joueur → nom du test → mesures */
+  tests: Record<string, Record<string, { date: string; valeur: string }[]>>;
+  notes: Record<string, string>;
+}
+const SUIVI_VIDE = (): Suivi => ({ trainings: [], obs: {}, tests: {}, notes: {} });
+
 interface State {
+  suivi: Suivi;
+  patchSuivi: (recipe: (draft: Suivi) => void) => void;
+  importSuivi: (s: Suivi) => void;
   plays: Play[];
   club: ClubData;
   setClub: (c: ClubData) => void;
@@ -58,6 +85,9 @@ interface State {
 export const usePlaybook = create<State>()(
   persist(
     (set, get) => ({
+      suivi: SUIVI_VIDE(),
+      patchSuivi: (recipe) => set((s) => ({ suivi: produce(s.suivi, recipe) })),
+      importSuivi: (suivi) => set({ suivi: { ...SUIVI_VIDE(), ...suivi } }),
       plays: samplePlays(),
       club: { plays: [], roster: [] },
       setClub: (club) => set({ club }),
@@ -159,6 +189,12 @@ export const usePlaybook = create<State>()(
       removePlayer: (id) =>
         set((s) => ({
           settings: { ...s.settings, roster: s.settings.roster.filter((r) => r.id !== id) },
+          suivi: produce(s.suivi, (d) => {
+            delete d.obs[id];
+            delete d.tests[id];
+            delete d.notes[id];
+            d.trainings.forEach((t) => (t.presents = t.presents.filter((x) => x !== id)));
+          }),
           // on retire aussi ses attributions dans les combinaisons
           plays: s.plays.map((p) =>
             p.assignments && Object.values(p.assignments).includes(id)
@@ -170,7 +206,7 @@ export const usePlaybook = create<State>()(
     {
       name: 'playbook-handball',
       version: 2,
-      partialize: (s) => ({ plays: s.plays, settings: s.settings, club: s.club }),
+      partialize: (s) => ({ plays: s.plays, settings: s.settings, club: s.club, suivi: s.suivi }),
       // anciennes sauvegardes : on complète les réglages manquants
       migrate: (state) => {
         const st = state as { plays: Play[]; settings: Partial<Settings> };
@@ -182,7 +218,7 @@ export const usePlaybook = create<State>()(
         const settings = { ...current.settings, ...(p?.settings ?? {}) };
         // ancien nom générique : on passe au nom du club
         if (settings.clubName === 'Mon club de handball') settings.clubName = current.settings.clubName;
-        return { ...current, ...p, settings };
+        return { ...current, ...p, settings, suivi: { ...SUIVI_VIDE(), ...(p?.suivi ?? {}) } };
       },
     },
   ),

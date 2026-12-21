@@ -51,6 +51,10 @@ Le cahier du coach (CA_fondamentaux1) est intégré et public :
 
 Le contenu est dans `src/content/` (`cahier.ts`, `fiches.ts`, `fichePlays.ts` pour les animations).
 
+## Suivi des joueurs (`#/suivi`)
+
+Pour l'entraîneur : **appel** à chaque entraînement (ou depuis une séance, bouton « Faire l'appel »), assiduité sur la saison, **grille d'observation** à 4 niveaux par joueur avec évolution, **tableau de tests** et notes. Les données restent dans le navigateur de l'appareil (rien n'est publié) : bouton **Sauvegarder / Restaurer** pour les déplacer ou les protéger. L'effectif se gère dans « Mon équipe ».
+
 ## Intentions, orientation et tracés
 
 - Les défenseurs automatiques affichent leur **intention** (Harceler, Aider, Glisser…) : case « Intentions » dans l'éditeur et le lecteur. On peut la forcer par joueur et par étape.

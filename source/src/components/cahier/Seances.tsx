@@ -101,6 +101,9 @@ export function SeancePage({ n }: { n: number }) {
           <button className="btn-soft" onClick={() => window.print()}>
             <Icon name="print" className="h-4 w-4" />
           </button>
+          <button className="btn-soft" onClick={() => navigate(`/suivi/appel/${s.n}`)}>
+            <Icon name="users" className="h-4 w-4" /> Faire l’appel
+          </button>
           <button className="btn-primary" onClick={() => navigate(`/seances/${s.n}/direct`)}>
             <Icon name="play" className="h-4 w-4" /> Lancer en mode terrain
           </button>

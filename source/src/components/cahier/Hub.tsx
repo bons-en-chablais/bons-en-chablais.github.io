@@ -18,6 +18,7 @@ const PARTS = [
   { n: 3, path: '/cahier/planning', title: 'Le planning', icon: 'calendar', text: 'La saison en 7 cycles, un cycle détaillé, la batterie de tests et la grille d’observation.', color: '#0f766e' },
   { n: 4, path: '/fiches', title: 'Les fiches pratiques', icon: 'layers', text: `${FICHES.length} exercices animés : dispositif, consignes, variables, critères de réussite.`, color: '#C0392B' },
   { n: 5, path: '/seances', title: 'Les séances', icon: 'clock', text: `${SEANCES.length} séances de 90 minutes prêtes à l’emploi, avec un mode « terrain » chronométré.`, color: '#ca8a04' },
+  { n: 6, path: '/suivi', title: 'Le suivi', icon: 'target', text: 'Appel à chaque séance, grille d’observation et tests, joueur par joueur. Reste sur votre appareil.', color: '#0f766e' },
 ];
 
 export function CahierHub() {

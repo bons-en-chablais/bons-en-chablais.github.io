@@ -61,6 +61,9 @@ export function Gallery() {
           <button className="btn mr-auto bg-white px-3 py-1.5 text-brand-700 shadow hover:bg-blue-50" onClick={() => navigate('/cahier')}>
             <Icon name="book" className="h-4 w-4" /> Fondamentaux
           </button>
+          <button className="btn bg-white/10 px-3 py-1.5 text-white hover:bg-white/20" onClick={() => navigate('/suivi')}>
+            <Icon name="target" className="h-4 w-4" /> Suivi
+          </button>
           <button className="btn bg-white/10 px-3 py-1.5 text-white hover:bg-white/20" onClick={() => navigate('/seances')}>
             <Icon name="clock" className="h-4 w-4" /> Séances
           </button>

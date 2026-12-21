@@ -39,6 +39,7 @@ export const PARTS = [
   { path: '/cahier/planning', label: 'Le planning', icon: 'calendar' },
   { path: '/fiches', label: 'Fiches', icon: 'layers' },
   { path: '/seances', label: 'Séances', icon: 'clock' },
+  { path: '/suivi', label: 'Suivi', icon: 'target' },
   { path: '/cahier/glossaire', label: 'Glossaire', icon: 'list' },
 ] as const;
 
