@@ -1,0 +1,60 @@
+# Playbook Handball
+
+Éditeur et lecteur d'animations tactiques de handball (attaque et défense), installable en PWA.
+
+## Lancer
+
+```bash
+npm install
+npm run dev      # développement : http://localhost:5173
+npm run build    # version de production dans dist/
+npm run preview  # tester la version de production (PWA incluse)
+```
+
+## Créer une animation
+
+1. **Départ** : glissez les joueurs à leur place.
+2. **+ Étape** (ou touche `N`) : déplacez les joueurs, une flèche montre leur course.
+3. Tirez le **petit rond blanc** au milieu d'une flèche pour courber la course (double-clic = ligne droite).
+4. **Ballon** : glissez-le sur un joueur ou double-cliquez le receveur, la passe s'anime toute seule.
+5. **▶** (ou Espace) pour l'aperçu, **Présenter** pour le plein écran.
+
+### Outils pour l'équipe
+
+- **Fiche tactique** : phase de jeu (attaque placée, contre-attaque, engagement, jet franc, remise en jeu, défense placée, repli, pressing), rapport de force (6c6, 7c6, 6c5, 5c6…), nom de code / annonce.
+- **Conventions des schémas** : course = trait plein, **dribble = zigzag** (automatique quand le joueur garde la balle en se déplaçant), passe = pointillés jaunes, **tir = flèche orange** (balle lâchée dans le but), **écran = barre ⊥** (case « Pose un écran » sur le joueur à l'étape voulue).
+- **Mon équipe** (`#/equipe`) : effectif avec prénom, numéro et postes. Dans l'éditeur, « Attribuer les joueurs selon leurs postes » distribue les rôles ; les prénoms s'affichent sous les jetons, et on peut afficher les numéros à la place des postes.
+- **Suivre un joueur** (vue présentation) : estompe les autres et trace tout le parcours du joueur choisi, pour que chacun apprenne son rôle.
+- **Mode match** (`#/match`) : les combinaisons étoilées ★ en grosses tuiles avec leur nom de code, pour le banc.
+- **Fiche imprimable / PDF** (`#/fiche/:id`, `#/fiche/match`) : une vignette par étape avec consignes, légende et attribution des joueurs, sur fond clair.
+
+## Défense automatique
+
+Le bouton **Défense auto** fait réagir les défenseurs au ballon : glissement du bloc, sortie sur le porteur, aide intérieure, prise du pivot, avancé qui suit le ballon, gardien bien placé. Ils réagissent avec environ 0,3 s de retard, comme de vrais joueurs.
+- Leur **poste de base** se règle en les déplaçant à l'étape « Départ » (6-0, 5-1, 3-2-1… au choix).
+- Déplacer un défenseur automatique à une autre étape le repasse en **manuel**, sans saut de position.
+- La « Sortie sur le porteur » règle l'agressivité : Prudente, Normale ou Agressive.
+- Le moteur est dans `src/lib/defense.ts`.
+
+Raccourcis : `Ctrl+Z` / `Ctrl+Y`, `←` `→` pour changer d'étape, `Suppr` pour retirer le joueur sélectionné.
+
+## Partage et export
+
+- Lien de partage : toute l'animation est encodée dans l'URL, aucun serveur n'est nécessaire.
+- Vidéo MP4 (ou WebM selon le navigateur), image PNG, fichier `.json` réimportable.
+- Les données sont sauvegardées automatiquement sur l'appareil (localStorage). Pensez à « Tout exporter » pour faire une sauvegarde.
+
+## Déployer sur GitHub Pages
+
+`base: './'` dans `vite.config.ts` : le contenu de `dist/` fonctionne tel quel, à la racine comme dans un sous-dossier.
+Le routage utilise le `#`, donc aucune configuration serveur n'est nécessaire.
+
+## Stack
+
+Vite 8 · React 19 · TypeScript · Zustand + Immer (état, annuler/rétablir) · Tailwind CSS 4 · rendu SVG à 60 fps via `requestAnimationFrame` · `vite-plugin-pwa` (service worker Workbox, hors-ligne).
+
+Code clé :
+- `src/lib/engine.ts` : interpolation (courbes de Bézier, easing, passes)
+- `src/components/Stage.tsx` : terrain et interactions (souris et tactile)
+- `src/components/Editor.tsx` : l'éditeur
+- `src/lib/video.ts` : export vidéo/PNG via canvas

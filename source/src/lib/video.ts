@@ -1,0 +1,165 @@
+import type { Frame, Play } from '../types';
+import { COURT_H, COURT_W, PATHS, TOKEN_R, VIEW } from './court';
+import { computeFrame, stepFrame, totalDuration } from './engine';
+import { tokenColor } from '../components/Stage';
+import type { TokenDisplay } from './tactics';
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+/** Dessine une frame sur un canvas (utilisé pour l'export vidéo / image). */
+export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay) {
+  const s = size / VIEW.w;
+  ctx.save();
+  ctx.fillStyle = '#0b1e3f';
+  ctx.fillRect(0, 0, size, size + header);
+
+  if (header) {
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 ${header * 0.42}px ${FONT}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(play.title, header * 0.35, header * 0.4);
+    const note = play.steps[frame.t < 0.02 && frame.stepIndex > 0 ? frame.stepIndex - 1 : frame.stepIndex]?.note;
+    if (note) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = `500 ${header * 0.24}px ${FONT}`;
+      ctx.fillText(note, header * 0.35, header * 0.78);
+    }
+  }
+
+  ctx.translate(0, header);
+  ctx.scale(s, s);
+  ctx.translate(-VIEW.x, -VIEW.y);
+
+  ctx.fillStyle = '#1e3a5f';
+  ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
+  const g = ctx.createLinearGradient(0, 0, 0, COURT_H);
+  g.addColorStop(0, '#3b82c4');
+  g.addColorStop(1, '#2f6fb0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, COURT_W, COURT_H);
+  ctx.fillStyle = '#2a5f9e';
+  ctx.fill(new Path2D(PATHS.sixMeters));
+
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 0.08;
+  ctx.lineCap = 'round';
+  ctx.strokeRect(0, 0, COURT_W, COURT_H);
+  ctx.stroke(new Path2D(PATHS.sixMeters));
+  ctx.stroke(new Path2D(PATHS.sevenMeters));
+  ctx.stroke(new Path2D(PATHS.fourMeters));
+  ctx.setLineDash([0.35, 0.3]);
+  ctx.stroke(new Path2D(PATHS.nineMeters));
+  ctx.setLineDash([]);
+  ctx.lineWidth = 0.16;
+  ctx.stroke(new Path2D(PATHS.goal));
+
+  for (const t of play.tokens) {
+    const p = frame.positions[t.id];
+    if (!p) continue;
+    const color = tokenColor(t);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.shadowColor = 'rgba(0,0,0,.45)';
+    ctx.shadowBlur = 0.15 * s;
+    ctx.shadowOffsetY = 0.08 * s;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    if (t.kind === 'cone') {
+      ctx.moveTo(0, -0.5);
+      ctx.lineTo(0.45, 0.35);
+      ctx.lineTo(-0.45, 0.35);
+      ctx.closePath();
+    } else if (t.kind === 'goalkeeper') ctx.roundRect(-TOKEN_R, -TOKEN_R, TOKEN_R * 2, TOKEN_R * 2, 0.18);
+    else ctx.arc(0, 0, TOKEN_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+    if (t.kind !== 'cone') {
+      const label = display?.label(t) ?? t.label;
+      const fs = label.length >= 3 ? 0.38 : label.length === 2 ? 0.46 : 0.56;
+      ctx.fillStyle = '#fff';
+      ctx.font = `800 ${fs}px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.03);
+      const name = display?.name(t);
+      if (name) {
+        ctx.font = `700 0.42px ${FONT}`;
+        ctx.lineWidth = 0.12;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(name, 0, TOKEN_R + 0.42);
+        ctx.fillText(name, 0, TOKEN_R + 0.42);
+      }
+    }
+    ctx.restore();
+  }
+
+  if (frame.ball) {
+    ctx.save();
+    ctx.translate(frame.ball.x, frame.ball.y);
+    ctx.scale(frame.ballScale, frame.ballScale);
+    const bg = ctx.createRadialGradient(-0.09, -0.09, 0.02, 0, 0, 0.3);
+    bg.addColorStop(0, '#fffbe6');
+    bg.addColorStop(0.6, '#facc15');
+    bg.addColorStop(1, '#ca8a04');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = '#713f12';
+    ctx.lineWidth = 0.04;
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+const pickMime = () =>
+  ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? 'video/webm';
+
+/** Enregistre l'animation en vidéo (MP4 si le navigateur le permet, sinon WebM). */
+export async function recordVideo(play: Play, onProgress: (p: number) => void, size = 1080, display?: TokenDisplay): Promise<{ blob: Blob; ext: string }> {
+  const header = Math.round(size * 0.12);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size + header;
+  const ctx = canvas.getContext('2d')!;
+  const mime = pickMime();
+  const stream = canvas.captureStream(60);
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise<void>((r) => (rec.onstop = () => r()));
+
+  const total = totalDuration(play);
+  const hold = 0.8;
+  drawFrame(ctx, play, stepFrame(play, 0), size, header, display);
+  rec.start(250);
+
+  await new Promise<void>((resolve) => {
+    const start = performance.now();
+    const tick = (now: number) => {
+      const el = (now - start) / 1000 - hold;
+      const t = Math.min(total, Math.max(0, el));
+      drawFrame(ctx, play, computeFrame(play, t), size, header, display);
+      onProgress(Math.min(1, (el + hold) / (total + hold * 2)));
+      if (el >= total + hold) return resolve();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  rec.stop();
+  await done;
+  return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mime.includes('mp4') ? 'mp4' : 'webm' };
+}
+
+export function snapshotPng(play: Play, stepIndex: number, size = 1080, display?: TokenDisplay): Promise<Blob> {
+  const header = Math.round(size * 0.12);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size + header;
+  drawFrame(canvas.getContext('2d')!, play, stepFrame(play, stepIndex), size, header, display);
+  return new Promise((r) => canvas.toBlob((b) => r(b!), 'image/png'));
+}
