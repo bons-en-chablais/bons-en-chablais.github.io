@@ -37,6 +37,20 @@ export interface TokenDisplay {
   name: (t: Token) => string | undefined;
 }
 
+/**
+ * Numérotation handball : dans chaque équipe, on compte 1, 2, 3 depuis chaque côté du terrain
+ * (position de départ), soit 1-2-3-3-2-1 à six. Gardiens et plots gardent leur étiquette.
+ */
+export function numbers123(play: Play) {
+  const out = new Map<string, string>();
+  const start = play.steps[0]?.positions ?? {};
+  for (const team of ['A', 'B']) {
+    const line = play.tokens.filter((t) => t.team === team && t.kind === 'player' && start[t.id]).sort((a, b) => start[a.id].x - start[b.id].x);
+    line.forEach((t, i) => out.set(t.id, String(Math.min(i + 1, line.length - i, 3))));
+  }
+  return out;
+}
+
 /** Ce qui s'affiche dans / sous chaque jeton selon l'effectif et le mode choisi. */
 export function tokenDisplay(play: Play, roster: RosterPlayer[], mode: LabelMode, showNames: boolean): TokenDisplay {
   const byId = new Map(roster.map((r) => [r.id, r]));
@@ -44,8 +58,11 @@ export function tokenDisplay(play: Play, roster: RosterPlayer[], mode: LabelMode
     const rid = play.assignments?.[t.id];
     return rid ? byId.get(rid) : undefined;
   };
+  const numbers = mode === '123' ? numbers123(play) : undefined;
   return {
     label: (t) => {
+      const n = numbers?.get(t.id);
+      if (n) return n;
       const r = who(t);
       return mode === 'numero' && r?.number ? r.number.slice(0, 3) : t.label;
     },

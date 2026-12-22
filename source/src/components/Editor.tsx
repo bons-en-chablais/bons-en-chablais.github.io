@@ -10,9 +10,10 @@ import { EASING_LABELS, PASS_LABELS, cloneStep, computeFrame, isPass, same, step
 import { AI_LEVELS } from '../lib/defense';
 import { FORCES, PHASES, autoAssign, defaultPhase } from '../lib/tactics';
 import { useTokenDisplay } from '../lib/useDisplay';
+import { LabelSelect } from './LabelSelect';
 import { useRoster } from '../lib/club';
 import { uid } from '../lib/templates';
-import { COURT_W } from '../lib/court';
+import { COURT_W, TEAM_COLORS } from '../lib/court';
 import { Stage, tokenColor, type StageEditApi } from './Stage';
 import { PlaybackBar } from './PlaybackBar';
 import { ExportDialog } from './ExportDialog';
@@ -21,7 +22,7 @@ import { Icon } from './Icon';
 import { toast } from './Toast';
 import { navigate } from '../App';
 
-const PALETTE = ['#2563eb', '#0ea5e9', '#0f766e', '#16a34a', '#6d4aff', '#dc2626', '#ea580c', '#9333ea', '#db2777', '#f59e0b', '#334155'];
+const PALETTE = ['#2563eb', '#111827', '#0ea5e9', '#0f766e', '#16a34a', '#6d4aff', '#dc2626', '#ea580c', '#9333ea', '#db2777', '#f59e0b', '#334155'];
 const sameBall = (a: BallState, b: BallState) => a.holder === b.holder && (a.holder !== null || same(a.pos, b.pos));
 
 export function Editor({ id }: { id: string }) {
@@ -438,10 +439,11 @@ function EditorInner({ play }: { play: Play }) {
         {/* ---------- Terrain ---------- */}
         <section className="relative flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2 text-xs">
-            <ToolButton color="#2563eb" onClick={() => addToken('player', 'A')} label="Attaquant" />
-            <ToolButton color="#6d4aff" onClick={() => addToken('player', 'B')} label="Défenseur" />
+            <ToolButton color={TEAM_COLORS.A} onClick={() => addToken('player', 'A')} label="Attaquant" />
+            <ToolButton color={TEAM_COLORS.B} onClick={() => addToken('player', 'B')} label="Défenseur" />
             <ToolButton color="#16a34a" square onClick={() => addToken('goalkeeper', 'B')} label="Gardien" />
             <ToolButton color="#f59e0b" cone onClick={() => addToken('cone', 'N')} label="Plot" />
+            <LabelSelect className="rounded-lg bg-white px-2 py-1 font-semibold text-slate-700 ring-1 ring-slate-200" />
             <span className="mx-1 h-5 w-px bg-slate-300" />
             {defenders.length > 0 && (
               <button

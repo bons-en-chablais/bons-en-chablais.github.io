@@ -26,7 +26,7 @@ export const ARMS = 'M0 -0.5 L0.28 -0.95 L0.88 -0.7 M0 0.5 L0.28 0.95 L0.88 0.7'
 
 export const TEAM_COLORS: Record<string, string> = {
   A: '#2563eb',
-  B: '#6d4aff',
+  B: '#111827',
   N: '#f59e0b',
 };
 

@@ -20,7 +20,7 @@ export type Phase =
   | 'defense-placee'
   | 'repli'
   | 'pressing';
-export type LabelMode = 'poste' | 'numero';
+export type LabelMode = 'poste' | 'numero' | '123';
 
 /** Joueur de l'effectif du club */
 export interface RosterPlayer {

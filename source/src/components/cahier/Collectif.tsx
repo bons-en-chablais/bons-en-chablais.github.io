@@ -42,7 +42,7 @@ function SystemDiagram({ name }: { name: string }) {
       {l.def.map(([x, y], i) => (
         <g key={i}>
           {l.mark?.includes(i) && <circle cx={x} cy={y} r={0.85} fill="none" stroke="#facc15" strokeWidth={0.14} strokeDasharray="0.25 0.18" />}
-          <circle cx={x} cy={y} r={0.55} fill="#6d4aff" stroke="#fff" strokeWidth={0.1} />
+          <circle cx={x} cy={y} r={0.55} fill="#111827" stroke="#fff" strokeWidth={0.1} />
         </g>
       ))}
       <rect x={8.6} y={0.3} width={2.8} height={0.8} rx={0.15} fill="#16a34a" stroke="#fff" strokeWidth={0.08} />

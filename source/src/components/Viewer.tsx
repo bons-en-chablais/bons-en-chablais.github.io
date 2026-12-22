@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDesktop } from '../lib/useDesktop';
+import { LabelSelect } from './LabelSelect';
 import type { Play } from '../types';
 import { usePlaybook } from '../store';
 import { usePlayer } from '../lib/usePlayer';
@@ -153,17 +154,15 @@ export function PlayViewer({ play, actions, start3d }: { play: Play; actions?: R
               </option>
               {focusable.map((t) => (
                 <option key={t.id} value={t.id} className="text-slate-900">
-                  {t.team === 'A' ? 'Att.' : 'Déf.'} {t.label}
+                  {t.team === 'A' ? 'Att.' : 'Déf.'} {display?.label(t) ?? t.label}
                   {display?.name(t) ? ` — ${display.name(t)}` : ''}
                 </option>
               ))}
             </select>
           </label>
+          <LabelSelect roster={hasRoster} className="rounded-md bg-white/10 px-2 py-1 font-semibold text-white" />
           {hasRoster && (
             <>
-              <button className="rounded-md bg-white/10 px-2 py-1 font-semibold text-white" onClick={() => setSettings({ labelMode: settings.labelMode === 'poste' ? 'numero' : 'poste' })}>
-                {settings.labelMode === 'poste' ? 'Afficher les numéros' : 'Afficher les postes'}
-              </button>
               <label className="flex cursor-pointer items-center gap-1.5">
                 <input type="checkbox" checked={settings.showNames} onChange={(e) => setSettings({ showNames: e.target.checked })} /> Prénoms
               </label>
