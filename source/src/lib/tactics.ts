@@ -1,4 +1,4 @@
-import type { Category, LabelMode, Phase, Play, RosterPlayer, Token } from '../types';
+import type { Category, LabelMode, Phase, Play, RosterPlayer, Token, Vec } from '../types';
 
 export const PHASES: { id: Phase; label: string; category: Category }[] = [
   { id: 'attaque-placee', label: 'Attaque placée', category: 'attaque' },
@@ -37,17 +37,31 @@ export interface TokenDisplay {
   name: (t: Token) => string | undefined;
 }
 
+/** Numéro d'un attaquant selon son poste : ailier 1, arrière 2, demi-centre et pivot 3. */
+function attackNumber(label: string, p: Vec) {
+  const l = label.toUpperCase();
+  if (/^(AL|AG|AD)$/.test(l)) return '1';
+  if (/^(AR|ARG|ARD)$/.test(l)) return '2';
+  if (/^(DC|P|PV|PVT)$/.test(l)) return '3';
+  // étiquette sans poste (A1, 2…) : on le déduit de la position de départ
+  const side = Math.abs(p.x - 10);
+  if (side >= 7) return '1';
+  const nearGoal = Math.hypot(Math.max(0, side - 1.5), p.y) < 7.5; // pivot, contre la zone
+  return nearGoal || side < 2.5 ? '3' : '2';
+}
+
 /**
- * Numérotation handball : dans chaque équipe, on compte 1, 2, 3 depuis chaque côté du terrain
- * (position de départ), soit 1-2-3-3-2-1 à six. Gardiens et plots gardent leur étiquette.
+ * Numérotation handball, d'après la position de départ.
+ * Attaque : selon le poste. Défense : 1, 2, 3 en comptant depuis chaque côté (1-2-3-3-2-1 à six).
+ * Gardiens et plots gardent leur étiquette.
  */
 export function numbers123(play: Play) {
   const out = new Map<string, string>();
   const start = play.steps[0]?.positions ?? {};
-  for (const team of ['A', 'B']) {
-    const line = play.tokens.filter((t) => t.team === team && t.kind === 'player' && start[t.id]).sort((a, b) => start[a.id].x - start[b.id].x);
-    line.forEach((t, i) => out.set(t.id, String(Math.min(i + 1, line.length - i, 3))));
-  }
+  const field = (team: Token['team']) => play.tokens.filter((t) => t.team === team && t.kind === 'player' && start[t.id]);
+  for (const t of field('A')) out.set(t.id, attackNumber(t.label, start[t.id]));
+  const defense = field('B').sort((a, b) => start[a.id].x - start[b.id].x);
+  defense.forEach((t, i) => out.set(t.id, String(Math.min(i + 1, defense.length - i, 3))));
   return out;
 }
 
