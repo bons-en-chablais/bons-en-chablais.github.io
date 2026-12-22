@@ -21,6 +21,9 @@ export const PATHS = {
 
 export const TOKEN_R = 0.55;
 
+/** Bras « en bâton » (joueur tourné vers +x) : épaule, coude, main — on voit d'un coup d'œil où il est orienté. */
+export const ARMS = 'M0 -0.5 L0.28 -0.95 L0.88 -0.7 M0 0.5 L0.28 0.95 L0.88 0.7';
+
 export const TEAM_COLORS: Record<string, string> = {
   A: '#2563eb',
   B: '#6d4aff',

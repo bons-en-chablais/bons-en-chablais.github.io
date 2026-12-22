@@ -1,6 +1,6 @@
 import type { BallState, EasingName, Frame, PassTiming, Play, Step, Vec } from '../types';
 import { autoDefense, hasAuto } from './defense';
-import { autoFacing, mergeFacing } from './facing';
+import { angleDiff, autoFacing, DEG, mergeFacing } from './facing';
 import { autoIntents, shownIntents } from './intentions';
 import type { IntentionId } from '../content/types';
 
@@ -107,8 +107,78 @@ const LAGS: [number, number][] = [
   [0.5, 0.1],
 ];
 
+/*
+ * Lecture sans à-coups : la défense automatique et l'orientation changent parfois d'avis
+ * d'une image à l'autre (changement de vis-à-vis, pivot qui passe de l'autre côté).
+ * On rejoue donc l'animation à pas fixe en limitant la vitesse de course et de rotation.
+ */
+const DT = 1 / 60;
+const MAX_SPEED = 6.5; // m/s
+const MAX_TURN = 420 * DEG; // rad/s
+const RUN_BLEND = 1 - Math.exp(-DT / 0.08);
+const TURN_BLEND = 1 - Math.exp(-DT / 0.07);
+
+interface Pose {
+  pos: Record<string, Vec>;
+  face: Record<string, number>;
+}
+const tracks = new WeakMap<Play, Pose[]>();
+
+const limit = (v: number, max: number) => Math.max(-max, Math.min(max, v));
+
+const poseAt = (play: Play, index: number): Pose => {
+  let track = tracks.get(play);
+  if (!track) {
+    const f = computeRaw(play, 0);
+    tracks.set(play, (track = [{ pos: f.positions, face: f.facing ?? {} }]));
+  }
+  while (track.length <= index) {
+    const prev = track[track.length - 1];
+    const raw = computeRaw(play, track.length * DT);
+    const pos = { ...raw.positions };
+    for (const t of play.tokens) {
+      const a = prev.pos[t.id];
+      const b = raw.positions[t.id];
+      if (!t.auto || !a || !b) continue;
+      let dx = (b.x - a.x) * RUN_BLEND;
+      let dy = (b.y - a.y) * RUN_BLEND;
+      const d = Math.hypot(dx, dy);
+      if (d > MAX_SPEED * DT) {
+        dx *= (MAX_SPEED * DT) / d;
+        dy *= (MAX_SPEED * DT) / d;
+      }
+      pos[t.id] = { x: a.x + dx, y: a.y + dy };
+    }
+    const face = { ...raw.facing };
+    for (const id in face) {
+      const a = prev.face[id];
+      if (a !== undefined) face[id] = a + limit(angleDiff(face[id], a) * TURN_BLEND, MAX_TURN * DT);
+    }
+    track.push({ pos, face });
+  }
+  return track[index];
+};
+
 /** Calcule l'état de toute la scène à l'instant `time` (secondes). */
 export const computeFrame = (play: Play, time: number): Frame => {
+  const f = computeRaw(play, time);
+  if (time <= 0 || play.steps.length < 2) return f;
+  const x = Math.min(time, totalDuration(play)) / DT;
+  const i = Math.floor(x);
+  const u = x - i;
+  const a = poseAt(play, i);
+  const b = poseAt(play, i + 1);
+  const positions = { ...f.positions };
+  for (const t of play.tokens) if (t.auto && a.pos[t.id] && b.pos[t.id]) positions[t.id] = lerp(a.pos[t.id], b.pos[t.id], u);
+  const facing = { ...f.facing };
+  for (const id in facing) if (a.face[id] !== undefined && b.face[id] !== undefined) facing[id] = a.face[id] + angleDiff(b.face[id], a.face[id]) * u;
+  const holder = play.steps[f.stepIndex].ball.holder;
+  const ball = holder && f.ballScale === 1 && play.tokens.some((t) => t.id === holder && t.auto) ? resolveBall({ holder }, positions) : f.ball;
+  return { ...f, positions, facing, ball };
+};
+
+/** État « brut » : interpolation, défense automatique et orientation, sans lissage temporel (suffit pour une image fixe). */
+export const computeRaw = (play: Play, time: number): Frame => {
   const f = computeScene(play, time);
   const before = time > 0 ? computeBase(play, Math.max(0, time - 0.12)).positions : null;
   const cur = play.steps[f.stepIndex];

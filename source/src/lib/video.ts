@@ -1,5 +1,5 @@
 import type { Frame, Play } from '../types';
-import { COURT_H, COURT_W, PATHS, TOKEN_R, VIEW } from './court';
+import { ARMS, COURT_H, COURT_W, PATHS, TOKEN_R, VIEW } from './court';
 import { computeFrame, frameIntents, stepFrame, totalDuration } from './engine';
 import { INTENT_META, intentColor } from './intentions';
 import { tokenColor } from '../components/Stage';
@@ -10,38 +10,8 @@ const NOSE = new Path2D(`M${TOKEN_R - 0.08} -0.34 L${TOKEN_R + 0.3} 0 L${TOKEN_R
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-/** Dessine une frame sur un canvas (utilisé pour l'export vidéo / image). */
-export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay, still = false, showIntents = false) {
-  const s = size / VIEW.w;
-  ctx.save();
-  ctx.fillStyle = '#0b1e3f';
-  ctx.fillRect(0, 0, size, size + header);
-
-  if (header) {
-    ctx.fillStyle = '#fff';
-    ctx.font = `800 ${header * 0.42}px ${FONT}`;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(play.title, header * 0.35, header * 0.4);
-    const note = play.steps[frame.t < 0.02 && frame.stepIndex > 0 ? frame.stepIndex - 1 : frame.stepIndex]?.note;
-    if (note) {
-      ctx.fillStyle = '#cbd5e1';
-      // la consigne rétrécit pour tenir sur une ligne
-      let fs = header * 0.24;
-      ctx.font = `500 ${fs}px ${FONT}`;
-      const maxW = size - header * 0.7;
-      const w = ctx.measureText(note).width;
-      if (w > maxW) {
-        fs = Math.max(header * 0.16, (fs * maxW) / w);
-        ctx.font = `500 ${fs}px ${FONT}`;
-      }
-      ctx.fillText(note, header * 0.35, header * 0.78, maxW);
-    }
-  }
-
-  ctx.translate(0, header);
-  ctx.scale(s, s);
-  ctx.translate(-VIEW.x, -VIEW.y);
-
+/** Terrain (en mètres) : sert à la vidéo et à la texture du sol en 3D. */
+export function paintCourt(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#1e3a5f';
   ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
   const g = ctx.createLinearGradient(0, 0, 0, COURT_H);
@@ -68,10 +38,12 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
   ctx.setLineDash([]);
   ctx.lineWidth = 0.16;
   ctx.stroke(new Path2D(PATHS.goal));
+}
 
+export function paintDrawings(ctx: CanvasRenderingContext2D, play: Play, stepIndex: number, t: number, still = false) {
   // tracés (zones, lignes, flèches, textes)
   for (const d of play.drawings ?? []) {
-    const o = drawingOpacity(d, frame.stepIndex, frame.t, !still);
+    const o = drawingOpacity(d, stepIndex, t, !still);
     if (o <= 0) continue;
     ctx.save();
     ctx.globalAlpha = o;
@@ -116,6 +88,42 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
     }
     ctx.restore();
   }
+}
+
+/** Dessine une frame sur un canvas (utilisé pour l'export vidéo / image). */
+export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Frame, size: number, header = 0, display?: TokenDisplay, still = false, showIntents = false) {
+  const s = size / VIEW.w;
+  ctx.save();
+  ctx.fillStyle = '#0b1e3f';
+  ctx.fillRect(0, 0, size, size + header);
+
+  if (header) {
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 ${header * 0.42}px ${FONT}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(play.title, header * 0.35, header * 0.4);
+    const note = play.steps[frame.t < 0.02 && frame.stepIndex > 0 ? frame.stepIndex - 1 : frame.stepIndex]?.note;
+    if (note) {
+      ctx.fillStyle = '#cbd5e1';
+      // la consigne rétrécit pour tenir sur une ligne
+      let fs = header * 0.24;
+      ctx.font = `500 ${fs}px ${FONT}`;
+      const maxW = size - header * 0.7;
+      const w = ctx.measureText(note).width;
+      if (w > maxW) {
+        fs = Math.max(header * 0.16, (fs * maxW) / w);
+        ctx.font = `500 ${fs}px ${FONT}`;
+      }
+      ctx.fillText(note, header * 0.35, header * 0.78, maxW);
+    }
+  }
+
+  ctx.translate(0, header);
+  ctx.scale(s, s);
+  ctx.translate(-VIEW.x, -VIEW.y);
+
+  paintCourt(ctx);
+  paintDrawings(ctx, play, frame.stepIndex, frame.t, still);
 
   for (const t of play.tokens) {
     const p = frame.positions[t.id];
@@ -127,6 +135,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, play: Play, frame: Fram
     if (t.kind !== 'cone' && face !== undefined) {
       ctx.save();
       ctx.rotate(face);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const arms = new Path2D(ARMS);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 0.24;
+      ctx.stroke(arms);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 0.13;
+      ctx.stroke(arms);
       ctx.fillStyle = color;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 0.06;

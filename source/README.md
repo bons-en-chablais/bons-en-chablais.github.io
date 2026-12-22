@@ -100,3 +100,7 @@ Code clé :
 - `src/components/Stage.tsx` : terrain et interactions (souris et tactile)
 - `src/components/Editor.tsx` : l'éditeur
 - `src/lib/video.ts` : export vidéo/PNG via canvas
+
+## Vue 3D (ordinateur)
+
+Dans une animation ou une fiche, bouton **3D** : caméras Coach, Dessus, Gardien, Côté ou « dans les yeux » d'un joueur ; glisser pour tourner, molette pour zoomer. Elle n'est pas proposée sur téléphone.

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as RPoin
 import type { Drawing, DrawingType, Frame, Play, Token, Vec } from '../types';
 import type { TokenDisplay } from '../lib/tactics';
 import { Court } from './Court';
-import { GK_COLORS, TEAM_COLORS, TOKEN_R, VIEW, clampToView } from '../lib/court';
+import { ARMS, GK_COLORS, TEAM_COLORS, TOKEN_R, VIEW, clampToView } from '../lib/court';
 import { controlFromMid, dist, frameIntents, fullPath, isPass, isShotTarget, lerp, midFromControl, quad, resolveBall, same, stepFacing, stepPositions } from '../lib/engine';
 import { DEG } from '../lib/facing';
 import { INTENT_META, intentColor } from '../lib/intentions';
@@ -445,9 +445,6 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
           <stop offset="0.6" stopColor="#facc15" />
           <stop offset="1" stopColor="#ca8a04" />
         </radialGradient>
-        <filter id={`sh-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
-          <feDropShadow dx="0.06" dy="0.1" stdDeviation="0.08" floodOpacity="0.45" />
-        </filter>
       </defs>
 
       <Court uid={uid} light={light} />
@@ -533,17 +530,25 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
             {editing && t.auto && <circle r={TOKEN_R + 0.16} fill="none" stroke="#fde047" strokeWidth={0.06} strokeDasharray="0.14 0.1" />}
             {focusId === t.id && <circle r={TOKEN_R + 0.3} fill="none" stroke="#fde047" strokeWidth={0.14} />}
             {(selected || ballHover === t.id) && <circle r={TOKEN_R + 0.22} fill="none" stroke={ballHover === t.id ? '#facc15' : '#fff'} strokeWidth={0.1} opacity={0.9} />}
+            {/* ombre portée (un simple disque : fluide même sur téléphone) */}
+            <circle cx={0.07} cy={0.12} r={TOKEN_R} fill="#000" opacity={0.28} />
+            {showFacing && t.kind !== 'cone' && facing[t.id] !== undefined && (
+              <g transform={`rotate(${(facing[t.id] / DEG).toFixed(1)})`} fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: 'none' }}>
+                <path d={ARMS} stroke="#fff" strokeWidth={0.24} />
+                <path d={ARMS} stroke={color} strokeWidth={0.13} />
+              </g>
+            )}
             {showFacing && t.kind !== 'cone' && facing[t.id] !== undefined && (
               <path d={NOSE} transform={`rotate(${(facing[t.id] / DEG).toFixed(1)})`} fill={color} stroke="#fff" strokeWidth={0.06} strokeLinejoin="round" />
             )}
             {t.kind === 'cone' ? (
-              <path d="M0 -0.5 L0.45 0.35 L-0.45 0.35 Z" fill={color} stroke="#fff" strokeWidth={0.07} filter={`url(#sh-${uid})`} />
+              <path d="M0 -0.5 L0.45 0.35 L-0.45 0.35 Z" fill={color} stroke="#fff" strokeWidth={0.07} />
             ) : (
               <>
                 {t.kind === 'goalkeeper' ? (
-                  <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={0.18} fill={color} stroke="#fff" strokeWidth={0.08} filter={`url(#sh-${uid})`} />
+                  <rect x={-TOKEN_R} y={-TOKEN_R} width={TOKEN_R * 2} height={TOKEN_R * 2} rx={0.18} fill={color} stroke="#fff" strokeWidth={0.08} />
                 ) : (
-                  <circle r={TOKEN_R} fill={color} stroke="#fff" strokeWidth={0.08} filter={`url(#sh-${uid})`} />
+                  <circle r={TOKEN_R} fill={color} stroke="#fff" strokeWidth={0.08} />
                 )}
                 <text y={0.02} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={800} fill="#fff" style={{ pointerEvents: 'none', fontFamily: 'inherit' }}>
                   {label}
@@ -628,7 +633,7 @@ export function Stage({ play, frame, edit, showArrows = true, showTrails = false
           onPointerDown={editing ? (e) => startDrag(e, { type: 'ball', moved: false }) : undefined}
         >
           {editing && <circle r={0.6} fill="transparent" />}
-          <circle r={0.27} fill={`url(#ball-${uid})`} stroke="#713f12" strokeWidth={0.04} filter={`url(#sh-${uid})`} />
+          <circle r={0.27} fill={`url(#ball-${uid})`} stroke="#713f12" strokeWidth={0.04} />
           <path d="M-0.27 0 Q0 -0.12 0.27 0 M0 -0.27 Q0.1 0 0 0.27" fill="none" stroke="#713f12" strokeWidth={0.025} opacity={0.6} />
         </g>
       )}

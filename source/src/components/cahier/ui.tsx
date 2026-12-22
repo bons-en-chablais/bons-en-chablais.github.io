@@ -3,10 +3,11 @@ import type { Play } from '../../types';
 import type { Famille, IntentionId } from '../../content/types';
 import { FAMILY_COLORS, FAMILY_LABELS, INTENT_META } from '../../lib/intentions';
 import { usePlayer } from '../../lib/usePlayer';
-import { computeFrame, stepStartTime } from '../../lib/engine';
+import { computeFrame, computeRaw, stepStartTime } from '../../lib/engine';
 import { reachedStep } from '../PlaybackBar';
 import { Stage } from '../Stage';
 import { Icon } from '../Icon';
+import { useDesktop } from '../../lib/useDesktop';
 import { navigate } from '../../App';
 import { search, type Hit } from '../../lib/search';
 
@@ -256,6 +257,7 @@ export const splitList = (s: string) =>
 export function MiniPlayer({ play, className = '', autoplay = true, showNote = true }: { play: Play; className?: string; autoplay?: boolean; showNote?: boolean }) {
   const player = usePlayer(play, { autoplay, loop: true, loopPause: 1.4 });
   const [intents, setIntents] = useState(true);
+  const desktop = useDesktop();
   const frame = computeFrame(play, player.time);
   const reached = reachedStep(play, player.time);
   const noteIdx = player.time <= 0 ? 0 : frame.stepIndex;
@@ -296,6 +298,11 @@ export function MiniPlayer({ play, className = '', autoplay = true, showNote = t
         <label className="ml-1 flex cursor-pointer items-center gap-1 text-[11px] text-slate-300">
           <input type="checkbox" checked={intents} onChange={(e) => setIntents(e.target.checked)} /> Intentions
         </label>
+        {desktop && (
+          <button className="rounded-md bg-white/10 px-2 py-1 text-xs font-black hover:bg-white/20" onClick={() => navigate(`/voir/${play.id}/3d`)} title="Voir en 3D">
+            3D
+          </button>
+        )}
         <button className="btn-icon h-9 w-9 text-white hover:bg-white/10" onClick={() => navigate(`/voir/${play.id}`)} title="Grand écran">
           <Icon name="fullscreen" className="h-4 w-4" />
         </button>
@@ -307,6 +314,6 @@ export function MiniPlayer({ play, className = '', autoplay = true, showNote = t
 /** Vignette fixe d'une animation (dernière étape) */
 export function Thumb({ play, step }: { play: Play; step?: number }) {
   const k = step ?? Math.min(1, play.steps.length - 1);
-  const frame = computeFrame(play, stepStartTime(play, k));
+  const frame = computeRaw(play, stepStartTime(play, k));
   return <Stage play={play} frame={frame} showIntents className="h-full w-full" />;
 }
